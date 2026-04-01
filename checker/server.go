@@ -30,31 +30,35 @@ type checkerServer struct {
 
 func (s *checkerServer) CheckMsg(_ context.Context, _ *checkerpb.CheckMsgRequest) (*checkerpb.CheckMsgResponse, error) {
 	return &checkerpb.CheckMsgResponse{
-		Status:  true,
-		Comment: "BETA: message check is not implemented yet",
+		Status:      checkerpb.ValidationStatus_VALIDATION_SUCCESS,
+		Comment:     "BETA: message check is not implemented yet",
+		SignedToken: "",
 	}, nil
 }
 
 func (s *checkerServer) BETA_CheckFile(_ context.Context, req *checkerpb.CheckFileRequest) (*checkerpb.CheckFileResponse, error) {
 	if req == nil || req.GetContent() == nil {
 		return &checkerpb.CheckFileResponse{
-			Status:  false,
-			Comment: "empty file payload",
+			Status:      checkerpb.ValidationStatus_VALIDATION_FAILED,
+			Comment:     "empty file payload",
+			SignedToken: "",
 		}, nil
 	}
 
 	filename := strings.TrimSpace(req.GetContent().GetFilename())
 	if filename == "" {
 		return &checkerpb.CheckFileResponse{
-			Status:  false,
-			Comment: "filename is required",
+			Status:      checkerpb.ValidationStatus_VALIDATION_FAILED,
+			Comment:     "filename is required",
+			SignedToken: "",
 		}, nil
 	}
 
 	if len(req.GetContent().GetContent()) > maxFileSizeBytes {
 		return &checkerpb.CheckFileResponse{
-			Status:  false,
-			Comment: "file is too large",
+			Status:      checkerpb.ValidationStatus_VALIDATION_FAILED,
+			Comment:     "file is too large",
+			SignedToken: "",
 		}, nil
 	}
 
@@ -64,15 +68,17 @@ func (s *checkerServer) BETA_CheckFile(_ context.Context, req *checkerpb.CheckFi
 		ext := path.Ext(filename)
 		if _, denied := blockedExt[ext]; denied {
 			return &checkerpb.CheckFileResponse{
-				Status:  false,
-				Comment: "file type is not allowed",
+				Status:      checkerpb.ValidationStatus_VALIDATION_FAILED,
+				Comment:     "file type is not allowed",
+				SignedToken: "",
 			}, nil
 		}
 	}
 
 	return &checkerpb.CheckFileResponse{
-		Status:  true,
-		Comment: "ok",
+		Status:      checkerpb.ValidationStatus_VALIDATION_SUCCESS,
+		Comment:     "ok",
+		SignedToken: "",
 	}, nil
 }
 
