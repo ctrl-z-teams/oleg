@@ -33,26 +33,39 @@ type Store struct {
 }
 
 func NewStore() *Store {
-	general := domain.Chat{ID: "general", Title: "General", UnreadCount: 0}
-	random := domain.Chat{ID: "random", Title: "Random", UnreadCount: 0}
+	alice := domain.Chat{ID: "alice", Title: "Alice Johnson", UnreadCount: 0}
+	bob := domain.Chat{ID: "bob", Title: "Bob Smith", UnreadCount: 0}
+	maria := domain.Chat{ID: "maria", Title: "Maria Petrova", UnreadCount: 0}
 
 	return &Store{
-		chats:   []domain.Chat{general, random},
+		chats:   []domain.Chat{alice, bob, maria},
 		checker: MockChecker{},
 		messages: map[string][]domain.Message{
-			"general": {
+			"alice": {
 				{
 					ID:     "seed-1",
-					ChatID: "general",
-					Sender: domain.User{ID: "bot", Username: "system", Online: true},
-					Body:   "Добро пожаловать в демо-чат 👋",
+					ChatID: "alice",
+					Sender: domain.User{ID: "alice", Username: "Alice", Online: true},
+					Body:   "Привет! Готова обсудить дизайн мессенджера.",
 					Delivery: domain.MessageDelivery{
 						Stage: domain.DeliveryStageContactRead,
 					},
 					CreatedAt: time.Now().Add(-2 * time.Minute),
 				},
 			},
-			"random": {},
+			"bob": {
+				{
+					ID:     "seed-2",
+					ChatID: "bob",
+					Sender: domain.User{ID: "me", Username: "you", Online: true},
+					Body:   "Bob, отправил тебе MVP билд.",
+					Delivery: domain.MessageDelivery{
+						Stage: domain.DeliveryStageContactSent,
+					},
+					CreatedAt: time.Now().Add(-5 * time.Minute),
+				},
+			},
+			"maria": {},
 		},
 	}
 }

@@ -15,30 +15,42 @@ import (
 )
 
 type MessengerUI struct {
-	store        *app.Store
-	selectedChat string
-	chatList     *widget.List
-	messageList  *widget.List
-	messages     []domain.Message
-	input        *widget.Entry
+	store           *app.Store
+	selectedChat    string
+	allContacts     []domain.Chat
+	visibleContacts []domain.Chat
+	chatList        *widget.List
+	messageList     *widget.List
+	messages        []domain.Message
+	input           *widget.Entry
 }
 
 func NewMessengerUI(store *app.Store) *MessengerUI {
-	return &MessengerUI{store: store, selectedChat: "general"}
+	return &MessengerUI{store: store, selectedChat: "alice"}
 }
 
 func (m *MessengerUI) Build() fyne.CanvasObject {
-	chats := m.store.Chats()
+	m.allContacts = m.store.Chats()
+	m.visibleContacts = append([]domain.Chat(nil), m.allContacts...)
+
+	search := widget.NewEntry()
+	search.SetPlaceHolder("Поиск контактов...")
+	search.OnChanged = func(s string) {
+		m.filterContacts(s)
+	}
 
 	m.chatList = widget.NewList(
-		func() int { return len(chats) },
+		func() int { return len(m.visibleContacts) },
 		func() fyne.CanvasObject { return widget.NewLabel("template") },
 		func(i widget.ListItemID, o fyne.CanvasObject) {
-			o.(*widget.Label).SetText(chats[i].Title)
+			o.(*widget.Label).SetText(m.visibleContacts[i].Title)
 		},
 	)
 	m.chatList.OnSelected = func(id widget.ListItemID) {
-		m.selectedChat = chats[id].ID
+		if id < 0 || id >= len(m.visibleContacts) {
+			return
+		}
+		m.selectedChat = m.visibleContacts[id].ID
 		m.refreshMessages()
 	}
 
@@ -78,14 +90,32 @@ func (m *MessengerUI) Build() fyne.CanvasObject {
 		dialog.ShowInformation("Настройки", "MVP: здесь будут настройки профиля, уведомлений и checker-политики.", win)
 	})
 
-	header := container.NewBorder(nil, nil, widget.NewLabel("Чат"), settingsBtn)
+	header := container.NewBorder(nil, nil, widget.NewLabel("Контакт"), settingsBtn)
 	composer := container.NewBorder(nil, nil, nil, sendBtn, m.input)
 	right := container.NewBorder(header, composer, nil, nil, container.NewVScroll(m.messageList))
-	left := container.NewBorder(nil, nil, nil, nil, m.chatList)
+	left := container.NewBorder(search, nil, nil, nil, m.chatList)
 
 	split := container.NewHSplit(left, right)
-	split.SetOffset(0.28)
+	split.SetOffset(0.30)
 	return container.New(layout.NewMaxLayout(), split)
+}
+
+func (m *MessengerUI) filterContacts(query string) {
+	q := strings.ToLower(strings.TrimSpace(query))
+	if q == "" {
+		m.visibleContacts = append([]domain.Chat(nil), m.allContacts...)
+		m.chatList.Refresh()
+		return
+	}
+
+	filtered := make([]domain.Chat, 0, len(m.allContacts))
+	for _, c := range m.allContacts {
+		if strings.Contains(strings.ToLower(c.Title), q) {
+			filtered = append(filtered, c)
+		}
+	}
+	m.visibleContacts = filtered
+	m.chatList.Refresh()
 }
 
 func (m *MessengerUI) refreshMessages() {
@@ -95,16 +125,20 @@ func (m *MessengerUI) refreshMessages() {
 
 func renderDelivery(d domain.MessageDelivery) string {
 	if d.CheckerDenied {
-		return "❌ Ошибка отправки: " + d.ErrorText
+		return "❌ Ошибка checker: " + d.ErrorText
 	}
 
-	ticks := strings.Repeat("✓", int(d.Stage))
-	if d.Stage < domain.DeliveryStageContactRead {
-		ticks += strings.Repeat("·", int(domain.DeliveryStageContactRead-d.Stage))
+	ticks := make([]string, 4)
+	for i := 1; i <= 4; i++ {
+		if int(d.Stage) >= i {
+			ticks[i-1] = "☑"
+		} else {
+			ticks[i-1] = "☐"
+		}
 	}
 
-	legend := "1: checker • 2: approved • 3: sent • 4: read"
-	return fmt.Sprintf("%s  (%s)", ticks, legend)
+	legend := "1→checker, 2→approved, 3→sent, 4→read"
+	return fmt.Sprintf("Статус: %s %s %s %s (%s)", ticks[0], ticks[1], ticks[2], ticks[3], legend)
 }
 
 func currentWindow() fyne.Window {
