@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,8 +21,6 @@ import (
 	"time"
 
 	pb "checker/checker/proto"
-	"github.com/golang-jwt/jwt/v5"
-	"github.com/google/uuid"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -102,13 +102,15 @@ type server struct {
 }
 
 type checkerJWTPayload struct {
-	MessageID   string      `json:"message_id"`
-	CheckerID   string      `json:"checker_id"`
-	SenderID    string      `json:"sender_id"`
-	RecipientID string      `json:"recipient_id"`
-	Content     interface{} `json:"content"`
-	Comment     string      `json:"comment"`
-	jwt.RegisteredClaims
+	MessageID   string            `json:"message_id"`
+	CheckerID   string            `json:"checker_id"`
+	SenderID    string            `json:"sender_id"`
+	RecipientID string            `json:"recipient_id"`
+	Content     map[string]string `json:"content"`
+	Comment     string            `json:"comment"`
+	Issuer      string            `json:"iss"`
+	IssuedAt    int64             `json:"iat"`
+	ExpiresAt   int64             `json:"exp"`
 }
 
 type jwtClaims struct {
@@ -175,22 +177,58 @@ func (s *server) CheckMsg(ctx context.Context, req *pb.CheckMsgRequest) (*pb.Che
 func generateCheckerToken(secret []byte, senderID, recipientID, text string) (string, error) {
 	now := time.Now()
 	claims := checkerJWTPayload{
-		MessageID:   uuid.NewString(),
+		MessageID:   pseudoUUID(),
 		CheckerID:   "checker-main",
 		SenderID:    senderID,
 		RecipientID: recipientID,
 		Content: map[string]string{
 			"text": text,
 		},
-		Comment: "message passed validation",
-		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    "checker-service",
-			IssuedAt:  jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(5 * time.Minute)),
-		},
+		Comment:   "message passed validation",
+		Issuer:    "checker-service",
+		IssuedAt:  now.Unix(),
+		ExpiresAt: now.Add(5 * time.Minute).Unix(),
 	}
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString(secret)
+
+	headerJSON, err := json.Marshal(map[string]string{
+		"alg": "HS256",
+		"typ": "JWT",
+	})
+	if err != nil {
+		return "", err
+	}
+	payloadJSON, err := json.Marshal(claims)
+	if err != nil {
+		return "", err
+	}
+
+	headerPart := base64.RawURLEncoding.EncodeToString(headerJSON)
+	payloadPart := base64.RawURLEncoding.EncodeToString(payloadJSON)
+	signingInput := headerPart + "." + payloadPart
+
+	mac := hmac.New(sha256.New, secret)
+	mac.Write([]byte(signingInput))
+	signature := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+
+	return signingInput + "." + signature, nil
+}
+
+func pseudoUUID() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		fallback := sha1.Sum([]byte(fmt.Sprintf("%d", time.Now().UnixNano())))
+		copy(b, fallback[:16])
+	}
+
+	hexStr := hex.EncodeToString(b)
+	return fmt.Sprintf(
+		"%s-%s-%s-%s-%s",
+		hexStr[0:8],
+		hexStr[8:12],
+		hexStr[12:16],
+		hexStr[16:20],
+		hexStr[20:32],
+	)
 }
 
 func (s *server) BETA_CheckFile(ctx context.Context, req *pb.CheckFileRequest) (*pb.CheckFileResponse, error) {
