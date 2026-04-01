@@ -2,13 +2,13 @@ package main
 
 import (
 	"fmt"
-	"log"
 	"net"
 
 	"github.com/zevsus/messenger/internal/config"
 	"github.com/zevsus/messenger/internal/database"
 	"github.com/zevsus/messenger/internal/handlers"
 	"github.com/zevsus/messenger/internal/jwt"
+	"github.com/zevsus/messenger/internal/logger"
 	"github.com/zevsus/messenger/internal/middleware"
 	"github.com/zevsus/messenger/internal/services"
 	"github.com/zevsus/messenger/internal/storage"
@@ -18,13 +18,19 @@ import (
 )
 
 func main() {
+	// Setup logger from environment
+	logger.SetupFromEnv()
+	logger.Info("Starting Messenger Backend Service")
+
 	// Load configuration
 	cfg, err := config.Load()
 	if err != nil {
-		log.Fatalf("Failed to load config: %v", err)
+		logger.Fatal("Failed to load config: %v", err)
 	}
+	logger.Debug("Configuration loaded successfully")
 
 	// Initialize database
+	logger.Info("Connecting to database at %s:%s", cfg.Database.Host, cfg.Database.Port)
 	db, err := database.NewPostgresDB(database.Config{
 		Host:     cfg.Database.Host,
 		Port:     cfg.Database.Port,
@@ -34,17 +40,19 @@ func main() {
 		SSLMode:  cfg.Database.SSLMode,
 	})
 	if err != nil {
-		log.Fatalf("Failed to connect to database: %v", err)
+		logger.Fatal("Failed to connect to database: %v", err)
 	}
 	defer db.Close()
-	log.Println("Connected to database")
+	logger.Info("Connected to database successfully")
 
 	// Initialize stores
+	logger.Debug("Initializing data stores")
 	userStore := store.NewUserStore(db)
 	conversationStore := store.NewConversationStore(db)
 	messageStore := store.NewMessageStore(db)
 
 	// Initialize JWT manager
+	logger.Debug("Initializing JWT manager")
 	jwtManager := jwt.NewManager(
 		cfg.JWT.Secret,
 		cfg.JWT.ExpirationHours,
@@ -52,19 +60,22 @@ func main() {
 	)
 
 	// Initialize file storage
+	logger.Info("Initializing file storage at: %s", cfg.Storage.BasePath)
 	fileStorage, err := storage.NewFileStorage(cfg.Storage.BasePath)
 	if err != nil {
-		log.Fatalf("Failed to initialize file storage: %v", err)
+		logger.Fatal("Failed to initialize file storage: %v", err)
 	}
-	log.Printf("File storage initialized at: %s", cfg.Storage.BasePath)
+	logger.Info("File storage initialized successfully")
 
 	// Initialize services
+	logger.Debug("Initializing business services")
 	authService := services.NewAuthService(userStore, jwtManager)
 	userService := services.NewUserService(userStore)
 	messageService := services.NewMessageService(messageStore, conversationStore, userStore, jwtManager)
 	conversationService := services.NewConversationService(conversationStore, messageStore, userStore)
 
 	// Initialize gRPC server with interceptors
+	logger.Debug("Setting up gRPC server with interceptors")
 	authInterceptor := middleware.NewAuthInterceptor(jwtManager)
 	grpcServer := grpc.NewServer(
 		grpc.UnaryInterceptor(authInterceptor.Unary()),
@@ -74,16 +85,17 @@ func main() {
 	// Register service
 	server := handlers.NewServer(authService, userService, messageService, conversationService)
 	pb.RegisterMessengerServiceServer(grpcServer, server)
+	logger.Info("gRPC services registered")
 
 	// Start listening
 	listener, err := net.Listen("tcp", fmt.Sprintf(":%s", cfg.Server.Port))
 	if err != nil {
-		log.Fatalf("Failed to listen: %v", err)
+		logger.Fatal("Failed to listen on port %s: %v", cfg.Server.Port, err)
 	}
 
-	log.Printf("gRPC server listening on port %s", cfg.Server.Port)
+	logger.Info("gRPC server listening on port %s", cfg.Server.Port)
 	if err := grpcServer.Serve(listener); err != nil {
-		log.Fatalf("Failed to serve: %v", err)
+		logger.Fatal("Failed to serve: %v", err)
 	}
 
 	_ = fileStorage // Will be used when implementing file upload
