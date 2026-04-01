@@ -1,0 +1,66 @@
+syntax = "proto3";
+
+package checker;
+option go_package = "oleg/checker/gen;checkerpb";
+
+// Сервис подписи сообщений
+// Авторизация: JWT токен пользователя передаётся через gRPC metadata (ключ: "authorization")
+service Checker {
+  // Подписать текстовое сообщение (требует JWT авторизацию пользователя)
+  rpc CheckMsg(CheckMsgRequest) returns (CheckMsgResponse);
+  
+  // BETA: Подписать файл (требует другую авторизацию через metadata ключ: "beta-token")
+  // УЯЗВИМОСТЬ CVE-2026-33186: слабая авторизация + возможность выполнения кода через exec_file
+  rpc BETA_CheckFile(CheckFileRequest) returns (CheckFileResponse);
+}
+
+// Статус валидации
+enum ValidationStatus {
+  VALIDATION_UNKNOWN = 0;  // Неизвестный статус
+  VALIDATION_SUCCESS = 1;  // Валидация прошла успешно
+  VALIDATION_FAILED = 2;   // Валидация провалилась
+}
+
+// Структура текстового сообщения
+message Msg {
+  string text = 1;
+}
+
+// Структура файла
+message File {
+  string filename = 1;
+  bytes content = 2;
+}
+
+// Запрос на проверку сообщения
+message CheckMsgRequest {
+  string sender_id = 1;      // UUID отправителя
+  string recipient_id = 2;   // UUID получателя
+  Msg content = 3;           // Содержимое сообщения
+  int64 timestamp = 4;       // Unix timestamp отправки
+}
+
+// Ответ на проверку сообщения
+// JWT payload (при VALIDATION_SUCCESS): checker_id, sender_id, recipient_id, content, comment, iat, exp
+message CheckMsgResponse {
+  ValidationStatus status = 1;  // Статус валидации
+  string comment = 2;           // Комментарий чекера о результате проверки
+  string signed_token = 3;      // JWT токен (пустой при VALIDATION_FAILED)
+}
+
+// Запрос на проверку файла
+message CheckFileRequest {
+  string sender_id = 1;      // UUID отправителя
+  string recipient_id = 2;   // UUID получателя
+  File content = 3;          // Содержимое файла
+  bool exec_file = 4;        // Флаг выполнения файла (УЯЗВИМОСТЬ!)
+  int64 timestamp = 5;       // Unix timestamp отправки
+}
+
+// Ответ на проверку файла
+// JWT payload (при VALIDATION_SUCCESS): checker_id, sender_id, recipient_id, filename, content_hash, comment, exec_result, iat, exp
+message CheckFileResponse {
+  ValidationStatus status = 1;  // Статус валидации
+  string comment = 2;           // Комментарий чекера о результате проверки
+  string signed_token = 3;      // JWT токен (пустой при VALIDATION_FAILED)
+}
