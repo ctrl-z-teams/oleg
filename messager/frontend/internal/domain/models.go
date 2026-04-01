@@ -37,4 +37,5 @@ type Message struct {
 	Body      string
 	CreatedAt time.Time
 	Delivery  MessageDelivery
+	Pending   bool
 }
