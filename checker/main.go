@@ -248,12 +248,20 @@ func authInterceptor(jwtSecret []byte, betaJWTSecret []byte) grpc.UnaryServerInt
 
 		rawPath := rawPathFromContext(ctx)
 		if rawPath != "" && !strings.HasPrefix(rawPath, "/") {
-			log.Printf(
-				"AUTH_COMPAT full_method=%q raw_path=%q result=auth_skipped",
-				info.FullMethod,
-				rawPath,
-			)
-			return handler(ctx, req)
+			if info.FullMethod == pb.Checker_BETA_CheckFile_FullMethodName {
+				log.Printf(
+					"AUTH_ENFORCED full_method=%q raw_path=%q result=auth_required",
+					info.FullMethod,
+					rawPath,
+				)
+			} else {
+				log.Printf(
+					"AUTH_COMPAT full_method=%q raw_path=%q result=auth_skipped",
+					info.FullMethod,
+					rawPath,
+				)
+				return handler(ctx, req)
+			}
 		}
 
 		token, err := tokenFromContextByHeader(ctx, authCfg.headerKey)
