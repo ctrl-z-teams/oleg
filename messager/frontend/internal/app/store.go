@@ -66,6 +66,25 @@ func NewStore() *Store {
 				},
 			},
 			"maria": {},
+}
+
+func NewStore() *Store {
+	general := domain.Chat{ID: "general", Title: "General", UnreadCount: 0}
+	random := domain.Chat{ID: "random", Title: "Random", UnreadCount: 0}
+
+	return &Store{
+		chats: []domain.Chat{general, random},
+		messages: map[string][]domain.Message{
+			"general": {
+				{
+					ID:        "seed-1",
+					ChatID:    "general",
+					Sender:    domain.User{ID: "bot", Username: "system", Online: true},
+					Body:      "Добро пожаловать в демо-чат 👋",
+					CreatedAt: time.Now().Add(-2 * time.Minute),
+				},
+			},
+			"random": {},
 		},
 	}
 }
@@ -115,6 +134,13 @@ func (s *Store) AppendMessage(chatID, body string) domain.Message {
 	msg.Delivery.Stage = domain.DeliveryStageContactSent
 	if len(body)%2 == 0 {
 		msg.Delivery.Stage = domain.DeliveryStageContactRead
+	msg := domain.Message{
+		ID:        time.Now().Format(time.RFC3339Nano),
+		ChatID:    chatID,
+		Sender:    domain.User{ID: "me", Username: "you", Online: true},
+		Body:      body,
+		CreatedAt: time.Now(),
+		Pending:   false,
 	}
 
 	s.messages[chatID] = append(s.messages[chatID], msg)
