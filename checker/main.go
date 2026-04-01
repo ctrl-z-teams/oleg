@@ -19,6 +19,8 @@ import (
 	"time"
 
 	pb "checker/checker/proto"
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -99,6 +101,16 @@ type server struct {
 	jwtSecret []byte
 }
 
+type checkerJWTPayload struct {
+	MessageID   string      `json:"message_id"`
+	CheckerID   string      `json:"checker_id"`
+	SenderID    string      `json:"sender_id"`
+	RecipientID string      `json:"recipient_id"`
+	Content     interface{} `json:"content"`
+	Comment     string      `json:"comment"`
+	jwt.RegisteredClaims
+}
+
 type jwtClaims struct {
 	Exp int64 `json:"exp"`
 	Nbf int64 `json:"nbf"`
@@ -106,7 +118,31 @@ type jwtClaims struct {
 }
 
 func (s *server) CheckMsg(ctx context.Context, req *pb.CheckMsgRequest) (*pb.CheckMsgResponse, error) {
-	text := req.GetContent().GetText()
+	fail := func(comment string) (*pb.CheckMsgResponse, error) {
+		return &pb.CheckMsgResponse{
+			Status:      pb.ValidationStatus_VALIDATION_FAILED,
+			Comment:     comment,
+			SignedToken: "",
+		}, nil
+	}
+
+	if req == nil {
+		return fail("request is required")
+	}
+	if strings.TrimSpace(req.GetSenderId()) == "" {
+		return fail("sender_id is required")
+	}
+	if strings.TrimSpace(req.GetRecipientId()) == "" {
+		return fail("recipient_id is required")
+	}
+	if req.GetContent() == nil {
+		return fail("content is required")
+	}
+
+	text := strings.TrimSpace(req.GetContent().GetText())
+	if text == "" {
+		return fail("text is required")
+	}
 
 	log.Printf(
 		"CheckMsg accepted sender=%s recipient=%s raw_path=%q",
@@ -124,11 +160,37 @@ func (s *server) CheckMsg(ctx context.Context, req *pb.CheckMsgRequest) (*pb.Che
 		}, nil
 	}
 
+	signedToken, err := generateCheckerToken(s.jwtSecret, req.GetSenderId(), req.GetRecipientId(), text)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "failed to sign checker token: %v", err)
+	}
+
 	return &pb.CheckMsgResponse{
 		Status:      pb.ValidationStatus_VALIDATION_SUCCESS,
 		Comment:     "message passed validation",
-		SignedToken: "",
+		SignedToken: signedToken,
 	}, nil
+}
+
+func generateCheckerToken(secret []byte, senderID, recipientID, text string) (string, error) {
+	now := time.Now()
+	claims := checkerJWTPayload{
+		MessageID:   uuid.NewString(),
+		CheckerID:   "checker-main",
+		SenderID:    senderID,
+		RecipientID: recipientID,
+		Content: map[string]string{
+			"text": text,
+		},
+		Comment: "message passed validation",
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:    "checker-service",
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(now.Add(5 * time.Minute)),
+		},
+	}
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	return token.SignedString(secret)
 }
 
 func (s *server) BETA_CheckFile(ctx context.Context, req *pb.CheckFileRequest) (*pb.CheckFileResponse, error) {
