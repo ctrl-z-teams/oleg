@@ -23,11 +23,11 @@ func NewAvatar(user domain.User, size float32) *Avatar {
 
 func (a *Avatar) View() fyne.CanvasObject {
 	circle := canvas.NewCircle(avatarBg)
-	circle.SetMinSize(fyne.NewSize(a.size, a.size))
 
 	initials := widget.NewLabel(a.user.Initials())
 	initials.Alignment = fyne.TextAlignCenter
 	initials.TextStyle = fyne.TextStyle{Bold: true}
 
-	return container.NewStack(circle, container.NewCenter(initials))
+	stack := container.NewStack(circle, container.NewCenter(initials))
+	return container.NewGridWrap(fyne.NewSize(a.size, a.size), stack)
 }
