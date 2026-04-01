@@ -41,17 +41,22 @@ func newMessageItem() *messageItem {
 	bg := canvas.NewRectangle(bubbleColor)
 	bubble := container.NewStack(bg, container.NewPadded(body))
 
-	marks := []*canvas.Circle{newMark(), newMark(), newMark(), newMark()}
-	checks := container.NewHBox(layout.NewSpacer(), marks[0], marks[1], marks[2], marks[3])
+	marks := make([]*canvas.Circle, 0, 4)
+	markObjects := make([]fyne.CanvasObject, 0, 4)
+	for i := 0; i < 4; i++ {
+		circle, circleObj := newMark()
+		marks = append(marks, circle)
+		markObjects = append(markObjects, circleObj)
+	}
+	checks := container.NewHBox(layout.NewSpacer(), markObjects...)
 
 	root := container.NewVBox(name, bubble, checks)
 	return &messageItem{Container: root, name: name, body: body, bubbleBG: bg, checkMark: marks}
 }
 
-func newMark() *canvas.Circle {
+func newMark() (*canvas.Circle, fyne.CanvasObject) {
 	c := canvas.NewCircle(offColor)
-	c.SetMinSize(fyne.NewSize(8, 8))
-	return c
+	return c, container.NewGridWrap(fyne.NewSize(8, 8), c)
 }
 
 func (m *messageItem) Bind(msg domain.Message) {
