@@ -1,7 +1,7 @@
 syntax = "proto3";
 
 package checker;
-option go_package = "checker/proto;proto";
+option go_package = "oleg/checker/gen;checkerpb";
 
 // Сервис подписи сообщений
 // Авторизация: JWT токен пользователя передаётся через gRPC metadata (ключ: "authorization")
@@ -41,7 +41,7 @@ message CheckMsgRequest {
 }
 
 // Ответ на проверку сообщения
-// JWT payload (при VALIDATION_SUCCESS): message_id, checker_id, sender_id, recipient_id, content, comment, iat, exp
+// JWT payload (при VALIDATION_SUCCESS): checker_id, sender_id, recipient_id, content, comment, iat, exp
 message CheckMsgResponse {
   ValidationStatus status = 1;  // Статус валидации
   string comment = 2;           // Комментарий чекера о результате проверки
@@ -58,7 +58,7 @@ message CheckFileRequest {
 }
 
 // Ответ на проверку файла
-// JWT payload (при VALIDATION_SUCCESS): message_id, checker_id, sender_id, recipient_id, filename, content_hash, comment, exec_result, iat, exp
+// JWT payload (при VALIDATION_SUCCESS): checker_id, sender_id, recipient_id, filename, content_hash, comment, exec_result, iat, exp
 message CheckFileResponse {
   ValidationStatus status = 1;  // Статус валидации
   string comment = 2;           // Комментарий чекера о результате проверки
