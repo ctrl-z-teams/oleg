@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha1"
@@ -27,6 +28,7 @@ import (
 const (
 	defaultListenAddr = ":50051"
 	authHeaderKey     = "authorization"
+	betaAuthHeaderKey = "beta-token"
 	bearerPrefix      = "Bearer "
 	rawPathHeaderKey  = "x-raw-path"
 	maxFileSizeBytes  = 5 * 1024 * 1024 // 5 MB
@@ -175,20 +177,20 @@ func (s *server) BETA_CheckFile(ctx context.Context, req *pb.CheckFileRequest) (
 	}, nil
 }
 
-func authorizationTokenFromContext(ctx context.Context) (string, error) {
+func tokenFromContextByHeader(ctx context.Context, headerKey string) (string, error) {
 	md, ok := metadata.FromIncomingContext(ctx)
 	if !ok {
-		return "", errors.New("authorization metadata is missing")
+		return "", fmt.Errorf("%s metadata is missing", headerKey)
 	}
 
-	values := md.Get(authHeaderKey)
+	values := md.Get(headerKey)
 	if len(values) == 0 {
-		return "", errors.New("authorization header is missing")
+		return "", fmt.Errorf("%s header is missing", headerKey)
 	}
 
 	raw := strings.TrimSpace(values[0])
 	if raw == "" {
-		return "", errors.New("authorization header is empty")
+		return "", fmt.Errorf("%s header is empty", headerKey)
 	}
 
 	if strings.HasPrefix(raw, bearerPrefix) {
@@ -216,9 +218,21 @@ func rawPathFromContext(ctx context.Context) string {
 	return strings.TrimSpace(values[0])
 }
 
-func authInterceptor(jwtSecret []byte) grpc.UnaryServerInterceptor {
-	protectedMethods := map[string]struct{}{
-		pb.Checker_CheckMsg_FullMethodName: {},
+type methodAuthConfig struct {
+	headerKey string
+	secret    []byte
+}
+
+func authInterceptor(jwtSecret []byte, betaJWTSecret []byte) grpc.UnaryServerInterceptor {
+	protectedMethods := map[string]methodAuthConfig{
+		pb.Checker_CheckMsg_FullMethodName: {
+			headerKey: authHeaderKey,
+			secret:    jwtSecret,
+		},
+		pb.Checker_BETA_CheckFile_FullMethodName: {
+			headerKey: betaAuthHeaderKey,
+			secret:    betaJWTSecret,
+		},
 	}
 
 	return func(
@@ -227,7 +241,8 @@ func authInterceptor(jwtSecret []byte) grpc.UnaryServerInterceptor {
 		info *grpc.UnaryServerInfo,
 		handler grpc.UnaryHandler,
 	) (interface{}, error) {
-		if _, ok := protectedMethods[info.FullMethod]; !ok {
+		authCfg, ok := protectedMethods[info.FullMethod]
+		if !ok {
 			return handler(ctx, req)
 		}
 
@@ -241,7 +256,7 @@ func authInterceptor(jwtSecret []byte) grpc.UnaryServerInterceptor {
 			return handler(ctx, req)
 		}
 
-		token, err := authorizationTokenFromContext(ctx)
+		token, err := tokenFromContextByHeader(ctx, authCfg.headerKey)
 		if err != nil {
 			log.Printf(
 				"AUTH_FAILURE full_method=%q raw_path=%q reason=%q",
@@ -252,7 +267,7 @@ func authInterceptor(jwtSecret []byte) grpc.UnaryServerInterceptor {
 			return nil, status.Error(codes.Unauthenticated, err.Error())
 		}
 
-		if err := validateJWT(token, jwtSecret, time.Now()); err != nil {
+		if err := validateJWT(token, authCfg.secret, time.Now()); err != nil {
 			log.Printf(
 				"AUTH_FAILURE full_method=%q raw_path=%q reason=%q",
 				info.FullMethod,
@@ -383,6 +398,13 @@ func main() {
 	if len(jwtSecret) == 0 {
 		log.Fatal("JWT_SECRET must be set")
 	}
+	betaJWTSecret := []byte(os.Getenv("BETA_JWT_SECRET"))
+	if len(betaJWTSecret) == 0 {
+		log.Fatal("BETA_JWT_SECRET must be set")
+	}
+	if bytes.Equal(jwtSecret, betaJWTSecret) {
+		log.Fatal("BETA_JWT_SECRET must differ from JWT_SECRET")
+	}
 
 	addr := os.Getenv("LISTEN_ADDR")
 	if addr == "" {
@@ -395,7 +417,7 @@ func main() {
 	}
 
 	grpcServer := grpc.NewServer(
-		grpc.UnaryInterceptor(authInterceptor(jwtSecret)),
+		grpc.UnaryInterceptor(authInterceptor(jwtSecret, betaJWTSecret)),
 	)
 	pb.RegisterCheckerServer(grpcServer, &server{jwtSecret: jwtSecret})
 
