@@ -33,19 +33,9 @@ func NewController(svc services.MessengerService) *Controller {
 }
 
 func (c *Controller) Start(ctx context.Context) error {
-	chats, err := c.svc.ListChats(ctx)
-	if err != nil {
+	if err := c.refreshChats(ctx); err != nil {
 		return err
 	}
-
-	c.mu.Lock()
-	c.state.Chats = chats
-	c.state.FilteredChats = chats
-	if len(chats) > 0 {
-		c.state.SelectedChatID = chats[0].ID
-		c.state.SelectedUser = chats[0].PrimaryUser
-	}
-	c.mu.Unlock()
 
 	if c.state.SelectedChatID != "" {
 		if err := c.LoadMessages(ctx, c.state.SelectedChatID); err != nil {
@@ -134,6 +124,8 @@ func (c *Controller) LoadMessages(ctx context.Context, chatID string) error {
 	c.state.Messages = messages
 	c.state.Error = ""
 	c.mu.Unlock()
+
+	_ = c.refreshChats(ctx)
 	c.emit()
 	return nil
 }
@@ -189,4 +181,26 @@ func copyState(in ViewState) ViewState {
 	out.FilteredChats = append([]domain.Chat(nil), in.FilteredChats...)
 	out.Messages = append([]domain.Message(nil), in.Messages...)
 	return out
+}
+
+func (c *Controller) refreshChats(ctx context.Context) error {
+	chats, err := c.svc.ListChats(ctx)
+	if err != nil {
+		return err
+	}
+
+	c.mu.Lock()
+	c.state.Chats = chats
+	c.state.FilteredChats = filterChats(chats, c.state.Filter)
+	if c.state.SelectedChatID == "" && len(chats) > 0 {
+		c.state.SelectedChatID = chats[0].ID
+	}
+	for _, chat := range chats {
+		if chat.ID == c.state.SelectedChatID {
+			c.state.SelectedUser = chat.PrimaryUser
+			break
+		}
+	}
+	c.mu.Unlock()
+	return nil
 }

@@ -14,6 +14,7 @@ import (
 
 type MessengerScreen struct {
 	controller *state.Controller
+	onLogout   func()
 	state      state.ViewState
 
 	chatSearch    *widget.Entry
@@ -30,8 +31,8 @@ type MessengerScreen struct {
 	rightSplit    *container.Split
 }
 
-func NewMessengerScreen(controller *state.Controller) *MessengerScreen {
-	return &MessengerScreen{controller: controller, state: controller.Snapshot()}
+func NewMessengerScreen(controller *state.Controller, onLogout func()) *MessengerScreen {
+	return &MessengerScreen{controller: controller, onLogout: onLogout, state: controller.Snapshot()}
 }
 
 func (s *MessengerScreen) Build() fyne.CanvasObject {
@@ -62,10 +63,11 @@ func (s *MessengerScreen) buildChatSidebar() fyne.CanvasObject {
 			avatarHost := container.NewMax()
 			title := widget.NewLabel("chat")
 			title.TextStyle = fyne.TextStyle{Bold: true}
+			title.Truncation = fyne.TextTruncateEllipsis
 			subtitle := widget.NewLabel("subtitle")
 			subtitle.Truncation = fyne.TextTruncateEllipsis
 			texts := container.NewVBox(title, subtitle)
-			return container.NewHBox(avatarHost, texts)
+			return container.NewBorder(nil, nil, avatarHost, nil, texts)
 		},
 		func(i widget.ListItemID, obj fyne.CanvasObject) {
 			if i < 0 || i >= len(s.state.FilteredChats) {
@@ -73,8 +75,26 @@ func (s *MessengerScreen) buildChatSidebar() fyne.CanvasObject {
 			}
 			chat := s.state.FilteredChats[i]
 			row := obj.(*fyne.Container)
-			avatarHost := row.Objects[0].(*fyne.Container)
-			texts := row.Objects[1].(*fyne.Container)
+			var avatarHost *fyne.Container
+			var texts *fyne.Container
+			for _, child := range row.Objects {
+				c, ok := child.(*fyne.Container)
+				if !ok {
+					continue
+				}
+				if len(c.Objects) == 0 && avatarHost == nil {
+					avatarHost = c
+					continue
+				}
+				if len(c.Objects) >= 2 && texts == nil {
+					if _, ok := c.Objects[0].(*widget.Label); ok {
+						texts = c
+					}
+				}
+			}
+			if avatarHost == nil || texts == nil {
+				return
+			}
 
 			avatarHost.Objects = []fyne.CanvasObject{components.NewAvatar(chat.PrimaryUser, 36).View()}
 			avatarHost.Refresh()
@@ -91,7 +111,15 @@ func (s *MessengerScreen) buildChatSidebar() fyne.CanvasObject {
 
 	profileAvatar := components.NewAvatar(s.state.SelectedUser, 32).View()
 	profile := container.NewHBox(profileAvatar, widget.NewLabelWithStyle("You", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}))
-	return container.NewBorder(container.NewVBox(profile, s.chatSearch), nil, nil, nil, s.chatList)
+	logoutBtn := widget.NewButton("Log out", func() {
+		if s.onLogout != nil {
+			s.onLogout()
+		}
+	})
+	logoutBtn.Importance = widget.LowImportance
+
+	top := container.NewBorder(nil, nil, nil, logoutBtn, profile)
+	return container.NewBorder(container.NewVBox(top, s.chatSearch), nil, nil, nil, s.chatList)
 }
 
 func (s *MessengerScreen) buildConversationArea() fyne.CanvasObject {

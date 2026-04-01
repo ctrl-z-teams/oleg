@@ -29,13 +29,13 @@ func NewMessengerService() *MessengerService {
 		"u-olivia": {ID: "u-olivia", DisplayName: "Olivia Kim", Username: "olivia", Status: "online", About: "Operations lead"},
 	}
 
-	return &MessengerService{
+	service := &MessengerService{
 		currentUser: users["me"],
 		users:       users,
 		chats: []domain.Chat{
-			{ID: "chat-design", Title: "Design Team", Subtitle: "UI review in 20 min", UnreadCount: 2, ParticipantIDs: []string{"me", "u-anna"}, PrimaryUser: users["u-anna"]},
-			{ID: "chat-product", Title: "Product", Subtitle: "Roadmap draft ready", UnreadCount: 0, ParticipantIDs: []string{"me", "u-roman"}, PrimaryUser: users["u-roman"]},
-			{ID: "chat-ops", Title: "Ops", Subtitle: "Staging is green", UnreadCount: 0, ParticipantIDs: []string{"me", "u-olivia"}, PrimaryUser: users["u-olivia"]},
+			{ID: "chat-design", Title: "Design Team", Subtitle: "", UnreadCount: 2, ParticipantIDs: []string{"me", "u-anna"}, PrimaryUser: users["u-anna"]},
+			{ID: "chat-product", Title: "Product", Subtitle: "", UnreadCount: 0, ParticipantIDs: []string{"me", "u-roman"}, PrimaryUser: users["u-roman"]},
+			{ID: "chat-ops", Title: "Ops", Subtitle: "", UnreadCount: 0, ParticipantIDs: []string{"me", "u-olivia"}, PrimaryUser: users["u-olivia"]},
 		},
 		messages: map[string][]domain.Message{
 			"chat-design": {
@@ -48,6 +48,14 @@ func NewMessengerService() *MessengerService {
 			"chat-ops": {},
 		},
 		subscribers: make(map[int]chan domain.MessageUpdate),
+	}
+	service.initPreviews()
+	return service
+}
+
+func (s *MessengerService) initPreviews() {
+	for i := range s.chats {
+		s.chats[i].Subtitle = s.lastMessagePreview(s.chats[i].ID)
 	}
 }
 
@@ -85,6 +93,7 @@ func (s *MessengerService) SendMessage(_ context.Context, chatID, text string) (
 		DeliveryStatus: domain.DeliveryPending,
 	}
 	s.messages[chatID] = append(s.messages[chatID], message)
+	s.updateChatPreviewLocked(chatID)
 	s.mu.Unlock()
 
 	go s.simulatePipeline(message)
@@ -155,6 +164,7 @@ func (s *MessengerService) applyUpdate(update domain.MessageUpdate) {
 		break
 	}
 	s.messages[update.ChatID] = messages
+	s.updateChatPreviewLocked(update.ChatID)
 
 	subscribers := make([]chan domain.MessageUpdate, 0, len(s.subscribers))
 	for _, subscriber := range s.subscribers {
@@ -168,4 +178,31 @@ func (s *MessengerService) applyUpdate(update domain.MessageUpdate) {
 		default:
 		}
 	}
+}
+
+func (s *MessengerService) updateChatPreviewLocked(chatID string) {
+	for i := range s.chats {
+		if s.chats[i].ID == chatID {
+			s.chats[i].Subtitle = s.lastMessagePreview(chatID)
+			return
+		}
+	}
+}
+
+func (s *MessengerService) lastMessagePreview(chatID string) string {
+	messages := s.messages[chatID]
+	if len(messages) == 0 {
+		return "No messages yet"
+	}
+	last := messages[len(messages)-1]
+	prefix := last.SenderName + ": "
+	return trimPreview(prefix+last.Text, 84)
+}
+
+func trimPreview(text string, limit int) string {
+	runes := []rune(strings.TrimSpace(text))
+	if len(runes) <= limit {
+		return string(runes)
+	}
+	return string(runes[:limit-1]) + "…"
 }

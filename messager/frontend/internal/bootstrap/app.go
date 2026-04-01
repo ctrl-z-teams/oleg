@@ -16,12 +16,13 @@ func Run() {
 	a := fyneapp.NewWithID(cfg.AppID)
 	a.Settings().SetTheme(theme2.MessengerTheme{})
 
-	controller := state.NewController(mock.NewMessengerService())
-	_ = controller.Start(context.Background())
-	defer controller.Stop()
+	authController := state.NewAuthController(mock.NewAuthService())
+	messengerController := state.NewController(mock.NewMessengerService())
+	_ = messengerController.Start(context.Background())
+	defer messengerController.Stop()
 
 	w := a.NewWindow(cfg.WindowName)
 	w.Resize(cfg.WindowSize)
-	w.SetContent(screens.NewMessengerScreen(controller).Build())
+	w.SetContent(screens.NewRootScreen(authController, messengerController).Build())
 	w.ShowAndRun()
 }

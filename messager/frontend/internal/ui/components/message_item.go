@@ -1,8 +1,6 @@
 package components
 
 import (
-	"image/color"
-
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
@@ -11,27 +9,15 @@ import (
 	"messager/frontend/internal/domain"
 )
 
-var messageMetaColor = color.NRGBA{R: 110, G: 110, B: 110, A: 255}
-
-type MessageItemRefs struct {
-	Sender       *canvas.Text
-	Body         *widget.Label
-	Time         *canvas.Text
-	StatusRow    *fyne.Container
-	CheckerText  *canvas.Text
-	DeliveryText *canvas.Text
-	Legend       *canvas.Text
-}
-
 func NewMessageItemTemplate() fyne.CanvasObject {
-	sender := canvas.NewText("", color.NRGBA{R: 30, G: 30, B: 30, A: 255})
+	sender := canvas.NewText("", SenderPeerColor)
 	sender.TextStyle = fyne.TextStyle{Bold: true}
 	sender.TextSize = 15
 
 	body := widget.NewLabel("")
 	body.Wrapping = fyne.TextWrapWord
 
-	timeText := canvas.NewText("", messageMetaColor)
+	timeText := canvas.NewText("", MessageMetaColor)
 	timeText.TextSize = 11
 
 	checkerText := canvas.NewText("", ColorNeutral)
@@ -40,15 +26,15 @@ func NewMessageItemTemplate() fyne.CanvasObject {
 	deliveryText := canvas.NewText("", ColorNeutral)
 	deliveryText.TextStyle = fyne.TextStyle{Bold: true}
 	deliveryText.TextSize = 11
-	legend := canvas.NewText("", messageMetaColor)
+	legend := canvas.NewText("", MessageMetaColor)
 	legend.TextSize = 11
 
 	statusRow := container.NewHBox(
 		timeText,
 		layout.NewSpacer(),
-		canvas.NewText("checker", messageMetaColor), checkerText,
+		canvas.NewText("checker", MessageMetaColor), checkerText,
 		widget.NewSeparator(),
-		canvas.NewText("delivery", messageMetaColor), deliveryText,
+		canvas.NewText("delivery", MessageMetaColor), deliveryText,
 	)
 
 	content := container.NewVBox(sender, body, statusRow, legend)
@@ -70,8 +56,10 @@ func BindMessageItem(obj fyne.CanvasObject, msg domain.Message) {
 
 	if msg.IsOutgoing {
 		sender.Text = "You"
+		sender.Color = SenderYouColor
 	} else {
 		sender.Text = msg.SenderName
+		sender.Color = SenderPeerColor
 	}
 	body.SetText(msg.Text)
 	timeText.Text = msg.CreatedAt.Format("15:04")
