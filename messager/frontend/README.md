@@ -9,7 +9,7 @@ Production-style desktop messenger client (frontend/mock stage) on Go + Fyne.
 - `internal/config` — runtime config (window/app metadata).
 - `internal/theme` — custom Fyne theme overrides.
 - `internal/domain` — chat/message/user/auth domain models.
-- `internal/services` — service interfaces (`MessengerService`, `AuthService`).
+- `internal/services` — service interfaces (`MessengerService`, `AuthService`) with login/register contracts.
 - `internal/services/mock` — local mock adapters for auth and messenger data/events.
 - `internal/state` — auth/controller state flow.
 - `internal/ui/components` — reusable avatar, message and status components.
@@ -17,7 +17,7 @@ Production-style desktop messenger client (frontend/mock stage) on Go + Fyne.
 
 ## Implemented UI/UX details
 
-- Frontend-only auth flow with validation and screen routing (auth -> messenger).
+- Frontend-only auth flow with validation and screen routing (auth -> messenger), including both Log In and Sign Up modes.
 - Avatar placeholder component with initials for chat list, active-chat header, and user info panel.
 - Message sender contrast:
   - `You` uses a dedicated light blue color

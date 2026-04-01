@@ -10,6 +10,9 @@ import (
 )
 
 func NewMessageItemTemplate() fyne.CanvasObject {
+	avatarHost := container.NewMax()
+	avatarSlot := container.NewGridWrap(fyne.NewSize(28, 28), avatarHost)
+
 	sender := canvas.NewText("", SenderPeerColor)
 	sender.TextStyle = fyne.TextStyle{Bold: true}
 	sender.TextSize = 15
@@ -38,12 +41,16 @@ func NewMessageItemTemplate() fyne.CanvasObject {
 	)
 
 	content := container.NewVBox(sender, body, statusRow, legend)
-	return container.NewPadded(content)
+	row := container.NewHBox(avatarSlot, container.NewPadded(content))
+	return row
 }
 
-func BindMessageItem(obj fyne.CanvasObject, msg domain.Message) {
-	outer := obj.(*fyne.Container)
-	content := outer.Objects[0].(*fyne.Container)
+func BindMessageItem(obj fyne.CanvasObject, msg domain.Message, incomingUser domain.User) {
+	row := obj.(*fyne.Container)
+	avatarSlot := row.Objects[0].(*fyne.Container)
+	avatarHost := avatarSlot.Objects[0].(*fyne.Container)
+	contentPad := row.Objects[1].(*fyne.Container)
+	content := contentPad.Objects[0].(*fyne.Container)
 
 	sender := content.Objects[0].(*canvas.Text)
 	body := content.Objects[1].(*widget.Label)
@@ -57,10 +64,14 @@ func BindMessageItem(obj fyne.CanvasObject, msg domain.Message) {
 	if msg.IsOutgoing {
 		sender.Text = "You"
 		sender.Color = SenderYouColor
+		avatarHost.Objects = nil
 	} else {
 		sender.Text = msg.SenderName
 		sender.Color = SenderPeerColor
+		avatarHost.Objects = []fyne.CanvasObject{NewAvatar(incomingUser, 28).View()}
 	}
+	avatarHost.Refresh()
+
 	body.SetText(msg.Text)
 	timeText.Text = msg.CreatedAt.Format("15:04")
 

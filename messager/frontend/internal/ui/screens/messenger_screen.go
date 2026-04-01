@@ -142,7 +142,7 @@ func (s *MessengerScreen) buildConversationArea() fyne.CanvasObject {
 			if i < 0 || i >= len(s.state.Messages) {
 				return
 			}
-			components.BindMessageItem(obj, s.state.Messages[i])
+			components.BindMessageItem(obj, s.state.Messages[i], s.state.SelectedUser)
 		},
 	)
 
