@@ -14,11 +14,28 @@ type Chat struct {
 	UnreadCount int
 }
 
+type DeliveryStage int
+
+const (
+	DeliveryStageNew DeliveryStage = iota
+	DeliveryStageCheckerDelivered
+	DeliveryStageCheckerApproved
+	DeliveryStageContactSent
+	DeliveryStageContactRead
+)
+
+type MessageDelivery struct {
+	Stage         DeliveryStage
+	CheckerDenied bool
+	ErrorText     string
+}
+
 type Message struct {
 	ID        string
 	ChatID    string
 	Sender    User
 	Body      string
 	CreatedAt time.Time
+	Delivery  MessageDelivery
 	Pending   bool
 }
