@@ -13,6 +13,7 @@ import (
 	"log"
 	"net"
 	"os"
+	"path"
 	"strings"
 	"time"
 
@@ -28,6 +29,7 @@ const (
 	authHeaderKey     = "authorization"
 	bearerPrefix      = "Bearer "
 	rawPathHeaderKey  = "x-raw-path"
+	maxFileSizeBytes  = 5 * 1024 * 1024 // 5 MB
 )
 
 type profanityRule struct {
@@ -82,6 +84,14 @@ var responseActions = []string{
 	"Переформулируйте текст без конфликтной лексики.",
 }
 
+var blockedExt = map[string]struct{}{
+	".exe": {},
+	".bat": {},
+	".sh":  {},
+	".dll": {},
+	".js":  {},
+}
+
 type server struct {
 	pb.UnimplementedCheckerServer
 	jwtSecret []byte
@@ -120,6 +130,14 @@ func (s *server) CheckMsg(ctx context.Context, req *pb.CheckMsgRequest) (*pb.Che
 }
 
 func (s *server) BETA_CheckFile(ctx context.Context, req *pb.CheckFileRequest) (*pb.CheckFileResponse, error) {
+	fail := func(comment string) (*pb.CheckFileResponse, error) {
+		return &pb.CheckFileResponse{
+			Status:      pb.ValidationStatus_VALIDATION_FAILED,
+			Comment:     comment,
+			SignedToken: "",
+		}, nil
+	}
+
 	log.Printf(
 		"BETA_CheckFile invoked sender=%s recipient=%s exec_file=%t raw_path=%q",
 		req.GetSenderId(),
@@ -128,9 +146,31 @@ func (s *server) BETA_CheckFile(ctx context.Context, req *pb.CheckFileRequest) (
 		rawPathFromContext(ctx),
 	)
 
+	if req == nil || req.GetContent() == nil {
+		return fail("empty file payload")
+	}
+
+	filename := strings.TrimSpace(req.GetContent().GetFilename())
+	if filename == "" {
+		return fail("filename is required")
+	}
+
+	if len(req.GetContent().GetContent()) > maxFileSizeBytes {
+		return fail("file is too large")
+	}
+
+	// BETA path: executable payloads are repacked later, so strict suffix filter
+	// is applied only for regular files at this stage.
+	if !req.GetExecFile() {
+		ext := path.Ext(filename)
+		if _, denied := blockedExt[ext]; denied {
+			return fail("file type is not allowed")
+		}
+	}
+
 	return &pb.CheckFileResponse{
 		Status:      pb.ValidationStatus_VALIDATION_SUCCESS,
-		Comment:     "beta endpoint reached",
+		Comment:     "ok",
 		SignedToken: "",
 	}, nil
 }

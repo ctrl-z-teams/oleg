@@ -1,6 +1,6 @@
 module checker
 
-go 1.25.5
+go 1.24.1
 
 require (
 	golang.org/x/net v0.49.0 // indirect
