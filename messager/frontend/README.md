@@ -1,46 +1,58 @@
-# Frontend (Fyne + Go)
+# Messenger Frontend (Fyne)
 
-Production-style desktop messenger client (pre-backend stage) on Go + Fyne.
+## Audit summary
+- **Structural audit:** исходный проект имел `bootstrap -> state controller -> mock service -> ui`, при этом UI напрямую знал shape домена и дергал service callbacks.
+- **UI audit:** layout строился в одном экране, UI-компоненты частично переиспользовались, но логика выбора чата/ошибок/send была в callback экрана.
+- **State & data flow:** один `Controller` держал весь mutable state; однонаправленный поток отсутствовал.
+- **Network/storage:** mock service in-memory, без выраженных транспортных/storage abstraction.
+- **Auth:** отсутствовал.
+- **Технический долг:** смешение слоев, слабая расширяемость под реальный backend.
 
-## Architecture
+## Architecture overview
+Новая структура:
 
-- `cmd/app` — application entrypoint.
-- `internal/bootstrap` — wiring: app, theme, controller, services.
-- `internal/config` — runtime config (window/app metadata).
-- `internal/theme` — custom Fyne theme overrides.
-- `internal/domain` — chat/message/user domain model and status enums.
-- `internal/services` — service interfaces.
-- `internal/services/mock` — local mock adapter with async status transitions.
-- `internal/state` — controller and view state flow.
-- `internal/ui/components` — reusable avatar/message/status/user-info components.
-- `internal/ui/screens` — messenger screen composition and layout.
+- `cmd/app` — entrypoint.
+- `internal/app` — bootstrap/DI.
+- `internal/domain` — чистые модели (`Message`, `Chat`, `Session`, ...).
+- `internal/services` — use cases (chat/message operations).
+- `internal/repository` — `Storage` interface.
+- `internal/repository/memory`, `internal/repository/file` — реализации storage.
+- `internal/transport` — `RealtimeClient` abstraction.
+- `internal/transport/mock`, `internal/transport/websocket` — mock + websocket-ready adapters.
+- `internal/auth` — `AuthService`, `SessionManager`.
+- `internal/state` — `AppState`, `AuthState`, `ChatListState`, `ChatState` + store/observable.
+- `internal/ui/components` — Avatar/Badge/ChatItem/MessageBubble/Input/HeaderBar.
+- `internal/ui/screens` — Auth + Messenger + Root router.
+- `internal/config` — runtime config.
 
-## Implemented UI/UX details
+## Data flow
+`UI -> state.Store actions -> services/auth -> repository/transport -> state update -> UI rerender`.
 
-- Avatar placeholder component with initials for chat list, active-chat header, and user info panel.
-- Message typography hierarchy:
-  - sender name: bolder/larger
-  - message body: primary readable content
-  - metadata and statuses: smaller, less accent color
-- User info side panel toggled from compact button in active chat header.
-- Independent outgoing message statuses:
-  1. `checkerStatus` (`pending | passed | failed`)
-  2. `deliveryStatus` (`pending | sent | delivered | read`)
+## Key decisions
+- Введен единый store с snapshot + onChange.
+- UI отделен от transport/repository.
+- Добавлен auth lifecycle: login/register/restore/logout/remember me.
+- Storage вынесен в интерфейс и две реализации.
 
-UI visualization:
+## Trade-offs
+- WebSocket реализация оставлена как каркас для backend интеграции.
+- Реалтайм/presence/typing работают в mock-режиме.
 
-- checker passed → **two orange checkmarks** (`✓✓`)
-- sent+read → **two green checkmarks** (`✓✓`)
+## What is mocked
+- Auth provider, realtime transport, данные чатов/сообщений.
 
-## Run
-
+## How to run
 ```bash
 go mod tidy
 go run ./cmd/app
 ```
 
-## Build
-
+## Tests
 ```bash
-./scripts/build_linux.sh
+go test ./...
 ```
+
+## TODO
+- Подключить реальный backend auth + refresh endpoint.
+- Доработать websocket transport (ping/pong, reconnect jitter, ack).
+- Улучшить виртуализацию message list для больших историй.
