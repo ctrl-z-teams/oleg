@@ -1,11 +1,10 @@
 package ui
 
 import (
-	"image/color"
+	"fmt"
 	"strings"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
@@ -14,78 +13,6 @@ import (
 	"messager/frontend/internal/app"
 	"messager/frontend/internal/domain"
 )
-
-var (
-	checkerOnColor = color.NRGBA{R: 245, G: 158, B: 11, A: 255}
-	userOnColor    = color.NRGBA{R: 34, G: 197, B: 94, A: 255}
-	offColor       = color.NRGBA{R: 203, G: 213, B: 225, A: 255}
-	bubbleColor    = color.NRGBA{R: 248, G: 250, B: 252, A: 255}
-	bubbleErrColor = color.NRGBA{R: 254, G: 242, B: 242, A: 255}
-)
-
-type messageItem struct {
-	*fyne.Container
-	name      *widget.Label
-	body      *widget.Label
-	bubbleBG  *canvas.Rectangle
-	checkMark []*canvas.Circle
-}
-
-func newMessageItem() *messageItem {
-	name := widget.NewLabel("")
-	name.TextStyle = fyne.TextStyle{Bold: true}
-
-	body := widget.NewLabel("")
-	body.Wrapping = fyne.TextWrapWord
-
-	bg := canvas.NewRectangle(bubbleColor)
-	bubble := container.NewStack(bg, container.NewPadded(body))
-
-	marks := make([]*canvas.Circle, 0, 4)
-	markObjects := make([]fyne.CanvasObject, 0, 4)
-	for i := 0; i < 4; i++ {
-		circle, circleObj := newMark()
-		marks = append(marks, circle)
-		markObjects = append(markObjects, circleObj)
-	}
-	checkItems := append([]fyne.CanvasObject{layout.NewSpacer()}, markObjects...)
-	checks := container.NewHBox(checkItems...)
-
-	root := container.NewVBox(name, bubble, checks)
-	return &messageItem{Container: root, name: name, body: body, bubbleBG: bg, checkMark: marks}
-}
-
-func newMark() (*canvas.Circle, fyne.CanvasObject) {
-	c := canvas.NewCircle(offColor)
-	return c, container.NewGridWrap(fyne.NewSize(8, 8), c)
-}
-
-func (m *messageItem) Bind(msg domain.Message) {
-	m.name.SetText(msg.Sender.Username)
-	m.body.SetText(msg.Body)
-
-	if msg.Delivery.CheckerDenied {
-		m.bubbleBG.FillColor = bubbleErrColor
-	} else {
-		m.bubbleBG.FillColor = bubbleColor
-	}
-	m.bubbleBG.Refresh()
-
-	for i := 0; i < 4; i++ {
-		isOn := int(msg.Delivery.Stage) >= i+1
-		if !isOn {
-			m.checkMark[i].FillColor = offColor
-			m.checkMark[i].Refresh()
-			continue
-		}
-		if i < 2 {
-			m.checkMark[i].FillColor = checkerOnColor
-		} else {
-			m.checkMark[i].FillColor = userOnColor
-		}
-		m.checkMark[i].Refresh()
-	}
-}
 
 type MessengerUI struct {
 	store           *app.Store
@@ -130,12 +57,16 @@ func (m *MessengerUI) Build() fyne.CanvasObject {
 	m.messages = m.store.Messages(m.selectedChat)
 	m.messageList = widget.NewList(
 		func() int { return len(m.messages) },
-		func() fyne.CanvasObject { return newMessageItem() },
+		func() fyne.CanvasObject {
+			label := widget.NewLabel("")
+			label.Wrapping = fyne.TextWrapWord
+			return label
+		},
 		func(i widget.ListItemID, o fyne.CanvasObject) {
-			o.(*messageItem).Bind(m.messages[i])
+			msg := m.messages[i]
+			o.(*widget.Label).SetText(fmt.Sprintf("%s\n%s\n%s", msg.Sender.Username, msg.Body, renderDelivery(msg.Delivery)))
 		},
 	)
-	m.applyMessageHeights()
 
 	m.input = widget.NewMultiLineEntry()
 	m.input.SetPlaceHolder("Введите сообщение...")
@@ -189,17 +120,21 @@ func (m *MessengerUI) filterContacts(query string) {
 
 func (m *MessengerUI) refreshMessages() {
 	m.messages = m.store.Messages(m.selectedChat)
-	m.applyMessageHeights()
 	m.messageList.Refresh()
 }
 
-func (m *MessengerUI) applyMessageHeights() {
-	if m.messageList == nil {
-		return
+func renderDelivery(d domain.MessageDelivery) string {
+	if d.CheckerDenied {
+		return "❌ checker rejected"
 	}
-	for i := range m.messages {
-		m.messageList.SetItemHeight(i, 90)
+
+	marks := []string{"☐", "☐", "☐", "☐"}
+	for i := 0; i < 4; i++ {
+		if int(d.Stage) >= i+1 {
+			marks[i] = "☑"
+		}
 	}
+	return strings.Join(marks, " ")
 }
 
 func currentWindow() fyne.Window {
