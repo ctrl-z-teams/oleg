@@ -48,7 +48,8 @@ func newMessageItem() *messageItem {
 		marks = append(marks, circle)
 		markObjects = append(markObjects, circleObj)
 	}
-	checks := container.NewHBox(layout.NewSpacer(), markObjects...)
+	checkItems := append([]fyne.CanvasObject{layout.NewSpacer()}, markObjects...)
+	checks := container.NewHBox(checkItems...)
 
 	root := container.NewVBox(name, bubble, checks)
 	return &messageItem{Container: root, name: name, body: body, bubbleBG: bg, checkMark: marks}
