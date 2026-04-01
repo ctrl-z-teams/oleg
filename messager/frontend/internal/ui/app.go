@@ -14,40 +14,6 @@ import (
 	"messager/frontend/internal/domain"
 )
 
-type contactListItem struct {
-	*fyne.Container
-	name    *widget.Label
-	preview *widget.Label
-}
-
-func newContactListItem() *contactListItem {
-	name := widget.NewLabel("")
-	name.TextStyle = fyne.TextStyle{Bold: true}
-	preview := widget.NewLabel("")
-	preview.TextStyle = fyne.TextStyle{Italic: true}
-	preview.Truncation = fyne.TextTruncateEllipsis
-	row := container.NewVBox(name, preview)
-	return &contactListItem{Container: row, name: name, preview: preview}
-}
-
-type messageListItem struct {
-	*fyne.Container
-	header *widget.Label
-	body   *widget.Label
-	status *widget.Label
-}
-
-func newMessageListItem() *messageListItem {
-	header := widget.NewLabel("")
-	header.TextStyle = fyne.TextStyle{Bold: true}
-	body := widget.NewLabel("")
-	body.Wrapping = fyne.TextWrapWord
-	status := widget.NewLabel("")
-	status.TextStyle = fyne.TextStyle{Italic: true}
-	row := container.NewVBox(header, body, status)
-	return &messageListItem{Container: row, header: header, body: body, status: status}
-}
-
 type MessengerUI struct {
 	store           *app.Store
 	selectedChat    string
@@ -81,12 +47,14 @@ func (m *MessengerUI) Build() fyne.CanvasObject {
 
 	m.chatList = widget.NewList(
 		func() int { return len(m.visibleContacts) },
-		func() fyne.CanvasObject { return newContactListItem() },
+		func() fyne.CanvasObject {
+			label := widget.NewLabel("")
+			label.TextStyle = fyne.TextStyle{Bold: true}
+			return label
+		},
 		func(i widget.ListItemID, o fyne.CanvasObject) {
-			item := o.(*contactListItem)
 			contact := m.visibleContacts[i]
-			item.name.SetText(contact.Title)
-			item.preview.SetText(m.lastMessagePreview(contact.ID))
+			o.(*widget.Label).SetText(contact.Title)
 		},
 	)
 	m.chatList.OnSelected = func(id widget.ListItemID) {
@@ -117,18 +85,19 @@ func (m *MessengerUI) Build() fyne.CanvasObject {
 	m.messages = m.store.Messages(m.selectedChat)
 	m.messageList = widget.NewList(
 		func() int { return len(m.messages) },
-		func() fyne.CanvasObject { return newMessageListItem() },
+		func() fyne.CanvasObject {
+			label := widget.NewLabel("")
+			label.Wrapping = fyne.TextWrapWord
+			return label
+		},
 		func(i widget.ListItemID, o fyne.CanvasObject) {
-			item := o.(*messageListItem)
 			msg := m.messages[i]
 			timeLabel := msg.CreatedAt.Format("15:04")
-			item.header.SetText(fmt.Sprintf("%s • %s", msg.Sender.Username, timeLabel))
-			item.body.SetText(msg.Body)
-			item.status.SetText(renderDelivery(msg.Delivery))
+			o.(*widget.Label).SetText(fmt.Sprintf("%s • %s\n%s\n%s", msg.Sender.Username, timeLabel, msg.Body, renderDelivery(msg.Delivery)))
 		},
 	)
 	for i := range m.messages {
-		m.messageList.SetItemHeight(i, 78)
+		m.messageList.SetItemHeight(i, 72)
 	}
 
 	m.input = widget.NewMultiLineEntry()
@@ -159,7 +128,7 @@ func (m *MessengerUI) Build() fyne.CanvasObject {
 func (m *MessengerUI) refreshMessages() {
 	m.messages = m.store.Messages(m.selectedChat)
 	for i := range m.messages {
-		m.messageList.SetItemHeight(i, 78)
+		m.messageList.SetItemHeight(i, 72)
 	}
 	m.messageList.Refresh()
 }
@@ -185,22 +154,6 @@ func (m *MessengerUI) filterContacts(query string) {
 	}
 	m.visibleContacts = filtered
 	m.chatList.Refresh()
-}
-
-func (m *MessengerUI) lastMessagePreview(chatID string) string {
-	msgs := m.store.Messages(chatID)
-	if len(msgs) == 0 {
-		return "Нет сообщений"
-	}
-	last := msgs[len(msgs)-1]
-	preview := strings.TrimSpace(last.Body)
-	if preview == "" {
-		preview = "Пустое сообщение"
-	}
-	if len([]rune(preview)) > 32 {
-		preview = string([]rune(preview)[:32]) + "…"
-	}
-	return preview
 }
 
 func (m *MessengerUI) contactTitleByID(id string) string {
