@@ -6,7 +6,6 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	"messager/frontend/internal/state"
@@ -66,7 +65,7 @@ func (s *MessengerScreen) buildChatSidebar() fyne.CanvasObject {
 			subtitle := widget.NewLabel("subtitle")
 			subtitle.Truncation = fyne.TextTruncateEllipsis
 			texts := container.NewVBox(title, subtitle)
-			return container.NewBorder(nil, nil, avatarHost, nil, texts)
+			return container.NewHBox(avatarHost, texts)
 		},
 		func(i widget.ListItemID, obj fyne.CanvasObject) {
 			if i < 0 || i >= len(s.state.FilteredChats) {
