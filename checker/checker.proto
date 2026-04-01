@@ -1,0 +1,43 @@
+syntax = "proto3";
+
+package checker;
+option go_package = "oleg/checker/gen;checkerpb";
+
+service Checker {
+  rpc CheckMsg(CheckMsgRequest) returns (CheckMsgResponse);
+  rpc BETA_CheckFile(CheckFileRequest) returns (CheckFileResponse);
+}
+
+message Msg {
+  string text = 1;
+}
+
+message File {
+  string filename = 1;
+  bytes content = 2;
+}
+
+message CheckMsgRequest {
+  string sender_id = 1;
+  string recipient_id = 2;
+  Msg content = 3;
+  int64 timestamp = 4;
+}
+
+message CheckMsgResponse {
+  bool status = 1;
+  string comment = 2;
+}
+
+message CheckFileRequest {
+  string sender_id = 1;
+  string recipient_id = 2;
+  File content = 3;
+  bool exec_file = 4;
+  int64 timestamp = 5;
+}
+
+message CheckFileResponse {
+  bool status = 1;
+  string comment = 2;
+}
