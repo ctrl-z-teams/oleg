@@ -134,6 +134,7 @@ func (m *MessengerUI) Build() fyne.CanvasObject {
 			o.(*messageItem).Bind(m.messages[i])
 		},
 	)
+	m.applyMessageHeights()
 
 	m.input = widget.NewMultiLineEntry()
 	m.input.SetPlaceHolder("Введите сообщение...")
@@ -187,7 +188,17 @@ func (m *MessengerUI) filterContacts(query string) {
 
 func (m *MessengerUI) refreshMessages() {
 	m.messages = m.store.Messages(m.selectedChat)
+	m.applyMessageHeights()
 	m.messageList.Refresh()
+}
+
+func (m *MessengerUI) applyMessageHeights() {
+	if m.messageList == nil {
+		return
+	}
+	for i := range m.messages {
+		m.messageList.SetItemHeight(i, 90)
+	}
 }
 
 func currentWindow() fyne.Window {
