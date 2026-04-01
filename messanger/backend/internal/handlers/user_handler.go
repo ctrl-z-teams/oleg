@@ -1,23 +1,22 @@
-package grpc
+package handlers
 
 import (
 	"context"
 
 	"github.com/google/uuid"
-	"github.com/zevsus/messenger/internal/delivery/grpc/middleware"
-	"github.com/zevsus/messenger/internal/usecase"
+	"github.com/zevsus/messenger/internal/middleware"
+	"github.com/zevsus/messenger/internal/services"
 	pb "github.com/zevsus/messenger/proto"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
 
 type UserHandler struct {
-	pb.UnimplementedMessengerServiceServer
-	userUseCase *usecase.UserUseCase
+	userService *services.UserService
 }
 
-func NewUserHandler(userUseCase *usecase.UserUseCase) *UserHandler {
-	return &UserHandler{userUseCase: userUseCase}
+func NewUserHandler(userService *services.UserService) *UserHandler {
+	return &UserHandler{userService: userService}
 }
 
 func (h *UserHandler) GetUser(ctx context.Context, req *pb.GetUserRequest) (*pb.User, error) {
@@ -26,7 +25,7 @@ func (h *UserHandler) GetUser(ctx context.Context, req *pb.GetUserRequest) (*pb.
 		return nil, status.Error(codes.InvalidArgument, "invalid user ID")
 	}
 
-	user, err := h.userUseCase.GetUser(ctx, userID)
+	user, err := h.userService.GetUser(ctx, userID)
 	if err != nil {
 		return nil, status.Error(codes.NotFound, "user not found")
 	}
@@ -52,7 +51,7 @@ func (h *UserHandler) SearchUsers(ctx context.Context, req *pb.SearchUsersReques
 		limit = 20
 	}
 
-	users, err := h.userUseCase.SearchUsers(ctx, req.Query, limit)
+	users, err := h.userService.SearchUsers(ctx, req.Query, limit)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -79,7 +78,7 @@ func (h *UserHandler) UpdateProfile(ctx context.Context, req *pb.UpdateProfileRe
 		return nil, status.Error(codes.Unauthenticated, "user not authenticated")
 	}
 
-	user, err := h.userUseCase.UpdateProfile(ctx, userID, req.DisplayName, req.Bio)
+	user, err := h.userService.UpdateProfile(ctx, userID, req.DisplayName, req.Bio)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -96,6 +95,5 @@ func (h *UserHandler) UpdateProfile(ctx context.Context, req *pb.UpdateProfileRe
 }
 
 func (h *UserHandler) UploadAvatar(stream pb.MessengerService_UploadAvatarServer) error {
-	// This will be implemented with file storage integration
 	return status.Error(codes.Unimplemented, "not implemented yet")
 }

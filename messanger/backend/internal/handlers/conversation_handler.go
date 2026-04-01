@@ -1,23 +1,22 @@
-package grpc
+package handlers
 
 import (
 	"context"
 
 	"github.com/google/uuid"
-	"github.com/zevsus/messenger/internal/delivery/grpc/middleware"
-	"github.com/zevsus/messenger/internal/usecase"
+	"github.com/zevsus/messenger/internal/middleware"
+	"github.com/zevsus/messenger/internal/services"
 	pb "github.com/zevsus/messenger/proto"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
 
 type ConversationHandler struct {
-	pb.UnimplementedMessengerServiceServer
-	conversationUseCase *usecase.ConversationUseCase
+	conversationService *services.ConversationService
 }
 
-func NewConversationHandler(conversationUseCase *usecase.ConversationUseCase) *ConversationHandler {
-	return &ConversationHandler{conversationUseCase: conversationUseCase}
+func NewConversationHandler(conversationService *services.ConversationService) *ConversationHandler {
+	return &ConversationHandler{conversationService: conversationService}
 }
 
 func (h *ConversationHandler) GetConversations(ctx context.Context, req *pb.GetConversationsRequest) (*pb.GetConversationsResponse, error) {
@@ -36,7 +35,7 @@ func (h *ConversationHandler) GetConversations(ctx context.Context, req *pb.GetC
 		offset = 0
 	}
 
-	conversations, total, err := h.conversationUseCase.GetUserConversations(ctx, userID, limit, offset)
+	conversations, total, err := h.conversationService.GetUserConversations(ctx, userID, limit, offset)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -98,7 +97,7 @@ func (h *ConversationHandler) GetConversation(ctx context.Context, req *pb.GetCo
 		return nil, status.Error(codes.InvalidArgument, "invalid conversation ID")
 	}
 
-	conv, err := h.conversationUseCase.GetConversation(ctx, userID, conversationID)
+	conv, err := h.conversationService.GetConversation(ctx, userID, conversationID)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}

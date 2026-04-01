@@ -1,23 +1,22 @@
-package grpc
+package handlers
 
 import (
 	"context"
 
 	"github.com/google/uuid"
-	"github.com/zevsus/messenger/internal/delivery/grpc/middleware"
-	"github.com/zevsus/messenger/internal/usecase"
+	"github.com/zevsus/messenger/internal/middleware"
+	"github.com/zevsus/messenger/internal/services"
 	pb "github.com/zevsus/messenger/proto"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
 
 type MessageHandler struct {
-	pb.UnimplementedMessengerServiceServer
-	messageUseCase *usecase.MessageUseCase
+	messageService *services.MessageService
 }
 
-func NewMessageHandler(messageUseCase *usecase.MessageUseCase) *MessageHandler {
-	return &MessageHandler{messageUseCase: messageUseCase}
+func NewMessageHandler(messageService *services.MessageService) *MessageHandler {
+	return &MessageHandler{messageService: messageService}
 }
 
 func (h *MessageHandler) SendMessage(ctx context.Context, req *pb.SendMessageRequest) (*pb.Message, error) {
@@ -39,7 +38,7 @@ func (h *MessageHandler) SendMessage(ctx context.Context, req *pb.SendMessageReq
 		return nil, status.Error(codes.InvalidArgument, "checker JWT is required")
 	}
 
-	message, err := h.messageUseCase.SendTextMessage(ctx, userID, recipientID, req.TextContent, req.CheckerJwt)
+	message, err := h.messageService.SendTextMessage(ctx, userID, recipientID, req.TextContent, req.CheckerJwt)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -59,7 +58,6 @@ func (h *MessageHandler) SendMessage(ctx context.Context, req *pb.SendMessageReq
 }
 
 func (h *MessageHandler) SendFile(stream pb.MessengerService_SendFileServer) error {
-	// This will be implemented with file storage integration
 	return status.Error(codes.Unimplemented, "not implemented yet")
 }
 
@@ -79,7 +77,7 @@ func (h *MessageHandler) GetMessages(ctx context.Context, req *pb.GetMessagesReq
 		limit = 50
 	}
 
-	messages, hasMore, err := h.messageUseCase.GetMessages(ctx, userID, conversationID, limit, req.BeforeTimestamp)
+	messages, hasMore, err := h.messageService.GetMessages(ctx, userID, conversationID, limit, req.BeforeTimestamp)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}

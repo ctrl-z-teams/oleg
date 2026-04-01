@@ -1,114 +1,155 @@
-# Architecture Overview
+# Architecture Overview - Service Layer
 
-## Слои приложения
+## 📐 Новая упрощённая архитектура
 
-### 1. Domain Layer (`internal/domain/`)
-Бизнес-сущности без зависимостей:
-- `User` - пользователь системы
-- `Message` - сообщение (текст или файл)
-- `Conversation` - диалог между пользователями
+Проект переписан с **Clean Architecture** на **Service Layer** для упрощения и улучшения читаемости.
 
-### 2. Use Case Layer (`internal/usecase/`)
+### Было (Clean Architecture):
+```
+internal/
+├── domain/          # Entities
+├── usecase/         # Business logic
+├── repository/      # Data access interfaces
+│   └── postgres/    # PostgreSQL implementation
+├── delivery/grpc/   # gRPC handlers
+│   └── middleware/
+└── infrastructure/  # External services
+```
+
+**Проблемы:**
+- ❌ Слишком много слоёв абстракции
+- ❌ Интерфейсы используются только в одном месте
+- ❌ Сложно понять flow данных
+- ❌ Много файлов для простого CRUD
+
+### Стало (Service Layer):
+```
+internal/
+├── models/          # Data models (User, Message, Conversation)
+├── services/        # Business logic
+├── store/           # Database access (без интерфейсов)
+├── handlers/        # Thin gRPC handlers
+├── middleware/      # Auth middleware
+├── jwt/             # JWT manager
+├── storage/         # File storage
+├── database/        # DB connection
+└── config/          # Configuration
+```
+
+**Преимущества:**
+- ✅ Проще понять структуру
+- ✅ Меньше файлов (24 вместо 29)
+- ✅ Меньше кода (~2200 строк вместо ~2500)
+- ✅ Нет лишних абстракций
+- ✅ Легче найти нужный код
+- ✅ Быстрее разработка
+
+---
+
+## 🏗️ Слои приложения
+
+### 1. Models (`internal/models/`)
+Простые структуры данных без логики:
+- `User` - пользователь
+- `Message` - сообщение
+- `Conversation` - диалог
+- `errors.go` - общие ошибки
+
+### 2. Store (`internal/store/`)
+Прямая работа с базой данных (без интерфейсов):
+- `UserStore` - CRUD для users
+- `MessageStore` - CRUD для messages
+- `ConversationStore` - CRUD для conversations
+
+### 3. Services (`internal/services/`)
 Бизнес-логика приложения:
-- `AuthUseCase` - регистрация, логин
-- `UserUseCase` - управление профилем, поиск
-- `MessageUseCase` - отправка/получение сообщений, валидация через чекер
-- `ConversationUseCase` - управление диалогами
+- `AuthService` - регистрация, логин
+- `UserService` - управление профилем
+- `MessageService` - отправка/получение сообщений + валидация через checker
+- `ConversationService` - управление диалогами
 
-### 3. Repository Layer (`internal/repository/`)
-Интерфейсы для работы с данными:
-- `UserRepository`
-- `MessageRepository`
-- `ConversationRepository`
-
-Реализация PostgreSQL в `internal/repository/postgres/`
-
-### 4. Delivery Layer (`internal/delivery/grpc/`)
-gRPC handlers:
+### 4. Handlers (`internal/handlers/`)
+Тонкие gRPC handlers (только валидация + вызов service):
 - `AuthHandler` - Register, Login
 - `UserHandler` - GetUser, SearchUsers, UpdateProfile
 - `MessageHandler` - SendMessage, GetMessages
 - `ConversationHandler` - GetConversations, GetConversation
 
-Middleware:
-- `AuthInterceptor` - JWT аутентификация пользователей
+### 5. Middleware (`internal/middleware/`)
+- `AuthInterceptor` - проверка JWT токенов
 
-### 5. Infrastructure Layer (`internal/infrastructure/`)
-Внешние сервисы:
-- `database` - подключение к PostgreSQL
-- `jwt` - генерация и валидация JWT (пользователи + чекер)
-- `storage` - локальное хранилище файлов
+### 6. Infrastructure
+- `jwt/` - генерация и валидация JWT
+- `storage/` - локальное хранилище файлов
+- `database/` - подключение к PostgreSQL
+- `config/` - конфигурация
 
-## Поток данных
+---
+
+## 🔄 Поток данных
 
 ### Регистрация пользователя
 ```
-Client -> gRPC -> AuthHandler -> AuthUseCase -> UserRepository -> PostgreSQL
-                                              -> JWT Manager
+Client → AuthHandler → AuthService → UserStore → PostgreSQL
+                     → JWT Manager
 ```
 
 ### Отправка сообщения
 ```
-Client -> gRPC -> AuthInterceptor (проверка JWT пользователя)
-              -> MessageHandler -> MessageUseCase
-                                -> JWT Manager (валидация checker JWT)
-                                -> ConversationRepository (получить/создать диалог)
-                                -> MessageRepository (сохранить сообщение)
-                                -> PostgreSQL
+Client → Middleware (проверка JWT)
+      → MessageHandler → MessageService
+                       → JWT Manager (валидация checker JWT)
+                       → ConversationStore
+                       → MessageStore → PostgreSQL
 ```
 
-## Безопасность
+---
 
-### JWT для пользователей
-- Генерируется при регистрации/логине
-- Содержит: user_id, username, exp, iat
-- Проверяется через AuthInterceptor для всех методов кроме Register/Login
+## 🎯 Сравнение с Clean Architecture
 
-### JWT от чекера
-- Генерируется чекером при валидации сообщения
-- Содержит: message_id, checker_id, sender_id, recipient_id, content, comment
-- Проверяется в MessageUseCase при отправке сообщения
-- Валидация:
-  - Подпись (shared secret)
-  - sender_id совпадает с текущим пользователем
-  - recipient_id совпадает с получателем
-  - Токен не истёк
-  - Issuer = "checker-service"
+| Аспект | Clean Architecture | Service Layer |
+|--------|-------------------|---------------|
+| Слоёв | 5 | 3 |
+| Файлов | 29 | 24 |
+| Строк кода | ~2500 | ~2200 |
+| Интерфейсов | Много | Нет |
+| Сложность | Высокая | Средняя |
 
-## База данных
+---
 
-### Таблицы
-- `users` - пользователи
-- `conversations` - диалоги
-- `conversation_participants` - участники диалогов (many-to-many)
-- `messages` - сообщения
+## 📦 Зависимости между слоями
 
-### Индексы
-- `users`: username, email
-- `conversation_participants`: user_id, conversation_id
-- `messages`: conversation_id + created_at, sender_id
+```
+handlers → services → store → database
+    ↓         ↓
+middleware   jwt
+```
 
-## Конфигурация
+**Правила:**
+- Handlers зависят только от services
+- Services зависят от store и infrastructure (jwt, storage)
+- Store зависит только от database
+- Models не зависят ни от чего
 
-Конфигурация загружается из переменных окружения через `internal/config/config.go`:
-- Server (порт)
-- Database (подключение)
-- JWT (секреты, время жизни)
-- Storage (путь к файлам)
+---
 
-## Тестируемость
+## 🧪 Тестирование
 
 Архитектура позволяет легко тестировать:
-- Domain модели - чистые структуры
-- Use cases - можно мокировать repositories
-- Repositories - можно тестировать с тестовой БД
-- Handlers - можно мокировать use cases
+- Models - чистые структуры
+- Services - можно мокировать store
+- Store - можно тестировать с тестовой БД
+- Handlers - можно мокировать services
 
-## Расширяемость
+---
 
-Легко добавить:
-- Новые методы API (добавить в handler + use case)
-- Новые хранилища (реализовать интерфейс repository)
-- Новые типы аутентификации (добавить interceptor)
-- Кеширование (добавить в infrastructure)
-- Очереди сообщений (добавить в infrastructure)
+## 💡 Когда использовать Service Layer
+
+**Подходит для:**
+- ✅ Средние проекты (как этот мессенджер)
+- ✅ Команды 1-5 разработчиков
+- ✅ Быстрая разработка MVP
+
+**Не подходит для:**
+- ❌ Очень большие проекты (100+ endpoints)
+- ❌ Микросервисы с множеством интеграций

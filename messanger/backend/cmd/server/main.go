@@ -6,13 +6,13 @@ import (
 	"net"
 
 	"github.com/zevsus/messenger/internal/config"
-	grpcHandler "github.com/zevsus/messenger/internal/delivery/grpc"
-	"github.com/zevsus/messenger/internal/delivery/grpc/middleware"
-	"github.com/zevsus/messenger/internal/infrastructure/database"
-	"github.com/zevsus/messenger/internal/infrastructure/jwt"
-	"github.com/zevsus/messenger/internal/infrastructure/storage"
-	"github.com/zevsus/messenger/internal/repository/postgres"
-	"github.com/zevsus/messenger/internal/usecase"
+	"github.com/zevsus/messenger/internal/database"
+	"github.com/zevsus/messenger/internal/handlers"
+	"github.com/zevsus/messenger/internal/jwt"
+	"github.com/zevsus/messenger/internal/middleware"
+	"github.com/zevsus/messenger/internal/services"
+	"github.com/zevsus/messenger/internal/storage"
+	"github.com/zevsus/messenger/internal/store"
 	pb "github.com/zevsus/messenger/proto"
 	"google.golang.org/grpc"
 )
@@ -39,10 +39,10 @@ func main() {
 	defer db.Close()
 	log.Println("Connected to database")
 
-	// Initialize repositories
-	userRepo := postgres.NewUserRepository(db)
-	conversationRepo := postgres.NewConversationRepository(db)
-	messageRepo := postgres.NewMessageRepository(db)
+	// Initialize stores
+	userStore := store.NewUserStore(db)
+	conversationStore := store.NewConversationStore(db)
+	messageStore := store.NewMessageStore(db)
 
 	// Initialize JWT manager
 	jwtManager := jwt.NewManager(
@@ -58,11 +58,11 @@ func main() {
 	}
 	log.Printf("File storage initialized at: %s", cfg.Storage.BasePath)
 
-	// Initialize use cases
-	authUseCase := usecase.NewAuthUseCase(userRepo, jwtManager)
-	userUseCase := usecase.NewUserUseCase(userRepo)
-	messageUseCase := usecase.NewMessageUseCase(messageRepo, conversationRepo, userRepo, jwtManager)
-	conversationUseCase := usecase.NewConversationUseCase(conversationRepo, messageRepo, userRepo)
+	// Initialize services
+	authService := services.NewAuthService(userStore, jwtManager)
+	userService := services.NewUserService(userStore)
+	messageService := services.NewMessageService(messageStore, conversationStore, userStore, jwtManager)
+	conversationService := services.NewConversationService(conversationStore, messageStore, userStore)
 
 	// Initialize gRPC server with interceptors
 	authInterceptor := middleware.NewAuthInterceptor(jwtManager)
@@ -72,7 +72,7 @@ func main() {
 	)
 
 	// Register service
-	server := grpcHandler.NewServer(authUseCase, userUseCase, messageUseCase, conversationUseCase)
+	server := handlers.NewServer(authService, userService, messageService, conversationService)
 	pb.RegisterMessengerServiceServer(grpcServer, server)
 
 	// Start listening

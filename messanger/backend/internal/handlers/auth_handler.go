@@ -1,21 +1,20 @@
-package grpc
+package handlers
 
 import (
 	"context"
 
-	"github.com/zevsus/messenger/internal/usecase"
+	"github.com/zevsus/messenger/internal/services"
 	pb "github.com/zevsus/messenger/proto"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
 
 type AuthHandler struct {
-	pb.UnimplementedMessengerServiceServer
-	authUseCase *usecase.AuthUseCase
+	authService *services.AuthService
 }
 
-func NewAuthHandler(authUseCase *usecase.AuthUseCase) *AuthHandler {
-	return &AuthHandler{authUseCase: authUseCase}
+func NewAuthHandler(authService *services.AuthService) *AuthHandler {
+	return &AuthHandler{authService: authService}
 }
 
 func (h *AuthHandler) Register(ctx context.Context, req *pb.RegisterRequest) (*pb.AuthResponse, error) {
@@ -23,7 +22,7 @@ func (h *AuthHandler) Register(ctx context.Context, req *pb.RegisterRequest) (*p
 		return nil, status.Error(codes.InvalidArgument, "username, email and password are required")
 	}
 
-	user, token, err := h.authUseCase.Register(ctx, req.Username, req.Email, req.Password)
+	user, token, err := h.authService.Register(ctx, req.Username, req.Email, req.Password)
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
@@ -47,7 +46,7 @@ func (h *AuthHandler) Login(ctx context.Context, req *pb.LoginRequest) (*pb.Auth
 		return nil, status.Error(codes.InvalidArgument, "username and password are required")
 	}
 
-	user, token, err := h.authUseCase.Login(ctx, req.Username, req.Password)
+	user, token, err := h.authService.Login(ctx, req.Username, req.Password)
 	if err != nil {
 		return nil, status.Error(codes.Unauthenticated, "invalid credentials")
 	}

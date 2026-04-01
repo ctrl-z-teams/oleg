@@ -1,9 +1,9 @@
-package grpc
+package handlers
 
 import (
 	"context"
 
-	"github.com/zevsus/messenger/internal/usecase"
+	"github.com/zevsus/messenger/internal/services"
 	pb "github.com/zevsus/messenger/proto"
 )
 
@@ -17,16 +17,16 @@ type Server struct {
 }
 
 func NewServer(
-	authUseCase *usecase.AuthUseCase,
-	userUseCase *usecase.UserUseCase,
-	messageUseCase *usecase.MessageUseCase,
-	conversationUseCase *usecase.ConversationUseCase,
+	authService *services.AuthService,
+	userService *services.UserService,
+	messageService *services.MessageService,
+	conversationService *services.ConversationService,
 ) *Server {
 	return &Server{
-		authHandler:         NewAuthHandler(authUseCase),
-		userHandler:         NewUserHandler(userUseCase),
-		messageHandler:      NewMessageHandler(messageUseCase),
-		conversationHandler: NewConversationHandler(conversationUseCase),
+		authHandler:         NewAuthHandler(authService),
+		userHandler:         NewUserHandler(userService),
+		messageHandler:      NewMessageHandler(messageService),
+		conversationHandler: NewConversationHandler(conversationService),
 	}
 }
 

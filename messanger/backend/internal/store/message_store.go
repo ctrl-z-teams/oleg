@@ -1,29 +1,28 @@
-package postgres
+package store
 
 import (
 	"context"
 	"database/sql"
-	"fmt"
 
 	"github.com/google/uuid"
-	"github.com/zevsus/messenger/internal/domain"
+	"github.com/zevsus/messenger/internal/models"
 )
 
-type MessageRepository struct {
+type MessageStore struct {
 	db *sql.DB
 }
 
-func NewMessageRepository(db *sql.DB) *MessageRepository {
-	return &MessageRepository{db: db}
+func NewMessageStore(db *sql.DB) *MessageStore {
+	return &MessageStore{db: db}
 }
 
-func (r *MessageRepository) Create(ctx context.Context, message *domain.Message) error {
+func (s *MessageStore) Create(ctx context.Context, message *models.Message) error {
 	query := `
 		INSERT INTO messages (id, conversation_id, sender_id, content_type, text_content, 
 			file_name, file_url, file_size, checker_jwt, checker_comment, created_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 	`
-	_, err := r.db.ExecContext(ctx, query,
+	_, err := s.db.ExecContext(ctx, query,
 		message.ID, message.ConversationID, message.SenderID, message.ContentType,
 		message.TextContent, message.FileName, message.FileURL, message.FileSize,
 		message.CheckerJWT, message.CheckerComment, message.CreatedAt,
@@ -31,25 +30,25 @@ func (r *MessageRepository) Create(ctx context.Context, message *domain.Message)
 	return err
 }
 
-func (r *MessageRepository) GetByID(ctx context.Context, id uuid.UUID) (*domain.Message, error) {
+func (s *MessageStore) GetByID(ctx context.Context, id uuid.UUID) (*models.Message, error) {
 	query := `
 		SELECT id, conversation_id, sender_id, content_type, text_content,
 			file_name, file_url, file_size, checker_jwt, checker_comment, created_at
 		FROM messages WHERE id = $1
 	`
-	message := &domain.Message{}
-	err := r.db.QueryRowContext(ctx, query, id).Scan(
+	message := &models.Message{}
+	err := s.db.QueryRowContext(ctx, query, id).Scan(
 		&message.ID, &message.ConversationID, &message.SenderID, &message.ContentType,
 		&message.TextContent, &message.FileName, &message.FileURL, &message.FileSize,
 		&message.CheckerJWT, &message.CheckerComment, &message.CreatedAt,
 	)
 	if err == sql.ErrNoRows {
-		return nil, fmt.Errorf("message not found")
+		return nil, models.ErrMessageNotFound
 	}
 	return message, err
 }
 
-func (r *MessageRepository) GetByConversation(ctx context.Context, conversationID uuid.UUID, limit int, beforeTimestamp int64) ([]*domain.Message, error) {
+func (s *MessageStore) GetByConversation(ctx context.Context, conversationID uuid.UUID, limit int, beforeTimestamp int64) ([]*models.Message, error) {
 	var query string
 	var rows *sql.Rows
 	var err error
@@ -63,7 +62,7 @@ func (r *MessageRepository) GetByConversation(ctx context.Context, conversationI
 			ORDER BY created_at DESC
 			LIMIT $3
 		`
-		rows, err = r.db.QueryContext(ctx, query, conversationID, beforeTimestamp, limit)
+		rows, err = s.db.QueryContext(ctx, query, conversationID, beforeTimestamp, limit)
 	} else {
 		query = `
 			SELECT id, conversation_id, sender_id, content_type, text_content,
@@ -73,7 +72,7 @@ func (r *MessageRepository) GetByConversation(ctx context.Context, conversationI
 			ORDER BY created_at DESC
 			LIMIT $2
 		`
-		rows, err = r.db.QueryContext(ctx, query, conversationID, limit)
+		rows, err = s.db.QueryContext(ctx, query, conversationID, limit)
 	}
 
 	if err != nil {
@@ -81,9 +80,9 @@ func (r *MessageRepository) GetByConversation(ctx context.Context, conversationI
 	}
 	defer rows.Close()
 
-	var messages []*domain.Message
+	var messages []*models.Message
 	for rows.Next() {
-		message := &domain.Message{}
+		message := &models.Message{}
 		err := rows.Scan(
 			&message.ID, &message.ConversationID, &message.SenderID, &message.ContentType,
 			&message.TextContent, &message.FileName, &message.FileURL, &message.FileSize,
@@ -97,7 +96,7 @@ func (r *MessageRepository) GetByConversation(ctx context.Context, conversationI
 	return messages, rows.Err()
 }
 
-func (r *MessageRepository) GetLastMessage(ctx context.Context, conversationID uuid.UUID) (*domain.Message, error) {
+func (s *MessageStore) GetLastMessage(ctx context.Context, conversationID uuid.UUID) (*models.Message, error) {
 	query := `
 		SELECT id, conversation_id, sender_id, content_type, text_content,
 			file_name, file_url, file_size, checker_jwt, checker_comment, created_at
@@ -106,8 +105,8 @@ func (r *MessageRepository) GetLastMessage(ctx context.Context, conversationID u
 		ORDER BY created_at DESC
 		LIMIT 1
 	`
-	message := &domain.Message{}
-	err := r.db.QueryRowContext(ctx, query, conversationID).Scan(
+	message := &models.Message{}
+	err := s.db.QueryRowContext(ctx, query, conversationID).Scan(
 		&message.ID, &message.ConversationID, &message.SenderID, &message.ContentType,
 		&message.TextContent, &message.FileName, &message.FileURL, &message.FileSize,
 		&message.CheckerJWT, &message.CheckerComment, &message.CreatedAt,
