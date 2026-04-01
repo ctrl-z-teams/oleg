@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
@@ -22,11 +21,14 @@ type MessengerScreen struct {
 	chatList      *widget.List
 	chatTitle     *widget.Label
 	chatSubtitle  *widget.Label
+	headerAvatar  *fyne.Container
 	messageList   *widget.List
 	emptyState    *fyne.Container
 	messageInput  *widget.Entry
 	errorLabel    *widget.Label
 	messageHolder *fyne.Container
+	userInfoHost  *fyne.Container
+	rightSplit    *container.Split
 }
 
 func NewMessengerScreen(controller *state.Controller) *MessengerScreen {
@@ -42,10 +44,10 @@ func (s *MessengerScreen) Build() fyne.CanvasObject {
 	})
 
 	left := s.buildChatSidebar()
-	right := s.buildConversationPanel()
+	right := s.buildConversationArea()
 
 	split := container.NewHSplit(left, right)
-	split.SetOffset(0.28)
+	split.SetOffset(0.30)
 	s.refresh()
 	return split
 }
@@ -58,20 +60,27 @@ func (s *MessengerScreen) buildChatSidebar() fyne.CanvasObject {
 	s.chatList = widget.NewList(
 		func() int { return len(s.state.FilteredChats) },
 		func() fyne.CanvasObject {
+			avatarHost := container.NewMax()
 			title := widget.NewLabel("chat")
 			title.TextStyle = fyne.TextStyle{Bold: true}
 			subtitle := widget.NewLabel("subtitle")
 			subtitle.Truncation = fyne.TextTruncateEllipsis
-			return container.NewVBox(title, subtitle)
+			texts := container.NewVBox(title, subtitle)
+			return container.NewBorder(nil, nil, avatarHost, nil, texts)
 		},
 		func(i widget.ListItemID, obj fyne.CanvasObject) {
 			if i < 0 || i >= len(s.state.FilteredChats) {
 				return
 			}
 			chat := s.state.FilteredChats[i]
-			box := obj.(*fyne.Container)
-			box.Objects[0].(*widget.Label).SetText(chat.Title)
-			box.Objects[1].(*widget.Label).SetText(chat.Subtitle)
+			row := obj.(*fyne.Container)
+			avatarHost := row.Objects[0].(*fyne.Container)
+			texts := row.Objects[1].(*fyne.Container)
+
+			avatarHost.Objects = []fyne.CanvasObject{components.NewAvatar(chat.PrimaryUser, 36).View()}
+			avatarHost.Refresh()
+			texts.Objects[0].(*widget.Label).SetText(chat.Title)
+			texts.Objects[1].(*widget.Label).SetText(chat.Subtitle)
 		},
 	)
 	s.chatList.OnSelected = func(id widget.ListItemID) {
@@ -81,73 +90,32 @@ func (s *MessengerScreen) buildChatSidebar() fyne.CanvasObject {
 		_ = s.controller.SelectChat(context.Background(), s.state.FilteredChats[id].ID)
 	}
 
-	profile := container.NewHBox(widget.NewIcon(theme.AccountIcon()), widget.NewLabelWithStyle("You", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}))
+	profileAvatar := components.NewAvatar(s.state.SelectedUser, 32).View()
+	profile := container.NewHBox(profileAvatar, widget.NewLabelWithStyle("You", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}))
 	return container.NewBorder(container.NewVBox(profile, s.chatSearch), nil, nil, nil, s.chatList)
 }
 
-func (s *MessengerScreen) buildConversationPanel() fyne.CanvasObject {
+func (s *MessengerScreen) buildConversationArea() fyne.CanvasObject {
 	s.chatTitle = widget.NewLabelWithStyle("Select a chat", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	s.chatSubtitle = widget.NewLabel("No conversation selected")
-	header := container.NewVBox(s.chatTitle, s.chatSubtitle)
+	s.headerAvatar = container.NewMax(components.NewAvatar(s.state.SelectedUser, 32).View())
+
+	userInfoBtn := widget.NewButtonWithIcon("", theme.InfoIcon(), func() {
+		s.controller.ToggleUserInfoPanel()
+	})
+	userInfoBtn.Importance = widget.LowImportance
+
+	headerText := container.NewVBox(s.chatTitle, s.chatSubtitle)
+	header := container.NewBorder(nil, nil, container.NewHBox(s.headerAvatar, headerText), userInfoBtn, nil)
 
 	s.messageList = widget.NewList(
 		func() int { return len(s.state.Messages) },
-		func() fyne.CanvasObject {
-			sender := widget.NewLabel("")
-			body := widget.NewLabel("")
-			body.Wrapping = fyne.TextWrapWord
-			meta := widget.NewLabel("")
-			checkerText := canvas.NewText("", components.ColorNeutral)
-			checkerText.TextStyle = fyne.TextStyle{Bold: true}
-			deliveryText := canvas.NewText("", components.ColorNeutral)
-			deliveryText.TextStyle = fyne.TextStyle{Bold: true}
-			statusLegend := widget.NewLabel("")
-			status := container.NewHBox(
-				widget.NewLabel("checker"), checkerText,
-				layout.NewSpacer(),
-				widget.NewLabel("delivery"), deliveryText,
-			)
-			return container.NewVBox(sender, body, meta, status, statusLegend)
-		},
+		func() fyne.CanvasObject { return components.NewMessageItemTemplate() },
 		func(i widget.ListItemID, obj fyne.CanvasObject) {
 			if i < 0 || i >= len(s.state.Messages) {
 				return
 			}
-			msg := s.state.Messages[i]
-			box := obj.(*fyne.Container)
-			sender := box.Objects[0].(*widget.Label)
-			body := box.Objects[1].(*widget.Label)
-			meta := box.Objects[2].(*widget.Label)
-			status := box.Objects[3].(*fyne.Container)
-			checkerText := status.Objects[1].(*canvas.Text)
-			deliveryText := status.Objects[4].(*canvas.Text)
-			statusLegend := box.Objects[4].(*widget.Label)
-
-			if msg.IsOutgoing {
-				sender.SetText("You")
-			} else {
-				sender.SetText(msg.SenderName)
-			}
-			body.SetText(msg.Text)
-			meta.SetText(msg.CreatedAt.Format("15:04"))
-
-			checkerSymbol, checkerColor := components.CheckerVisual(msg.CheckerStatus)
-			checkerText.Text = checkerSymbol
-			checkerText.Color = checkerColor
-			checkerText.Refresh()
-
-			deliverySymbol, deliveryColor := components.DeliveryVisual(msg.DeliveryStatus)
-			deliveryText.Text = deliverySymbol
-			deliveryText.Color = deliveryColor
-			deliveryText.Refresh()
-
-			if msg.IsOutgoing {
-				status.Show()
-				statusLegend.SetText(components.StatusLegend(msg))
-			} else {
-				status.Hide()
-				statusLegend.SetText("")
-			}
+			components.BindMessageItem(obj, s.state.Messages[i])
 		},
 	)
 
@@ -167,11 +135,20 @@ func (s *MessengerScreen) buildConversationPanel() fyne.CanvasObject {
 	})
 
 	composer := container.NewBorder(s.errorLabel, nil, nil, send, s.messageInput)
-	return container.NewBorder(header, composer, nil, nil, s.messageHolder)
+	conversation := container.NewBorder(header, composer, nil, nil, s.messageHolder)
+
+	s.userInfoHost = container.NewMax(widget.NewLabel("User info is hidden"))
+	s.rightSplit = container.NewHSplit(conversation, s.userInfoHost)
+	s.rightSplit.SetOffset(1.0)
+
+	return s.rightSplit
 }
 
 func (s *MessengerScreen) refresh() {
 	s.chatList.Refresh()
+	s.headerAvatar.Objects = []fyne.CanvasObject{components.NewAvatar(s.state.SelectedUser, 32).View()}
+	s.headerAvatar.Refresh()
+
 	selected := s.currentChatTitle()
 	if selected == "" {
 		s.chatTitle.SetText("Select a chat")
@@ -180,11 +157,20 @@ func (s *MessengerScreen) refresh() {
 		s.messageHolder.Refresh()
 	} else {
 		s.chatTitle.SetText(selected)
-		s.chatSubtitle.SetText(fmt.Sprintf("%d messages", len(s.state.Messages)))
+		s.chatSubtitle.SetText(fmt.Sprintf("@%s • %d messages", s.state.SelectedUser.Username, len(s.state.Messages)))
 		s.messageHolder.Objects = []fyne.CanvasObject{container.NewVScroll(s.messageList)}
 		s.messageHolder.Refresh()
 		s.messageList.Refresh()
 	}
+
+	if s.state.IsUserInfoOpen {
+		s.userInfoHost.Objects = []fyne.CanvasObject{components.BuildUserInfoPanel(s.state.SelectedUser)}
+		s.rightSplit.SetOffset(0.74)
+	} else {
+		s.userInfoHost.Objects = []fyne.CanvasObject{widget.NewLabel("")}
+		s.rightSplit.SetOffset(1.0)
+	}
+	s.userInfoHost.Refresh()
 
 	if s.state.Error != "" {
 		s.errorLabel.SetText(s.state.Error)

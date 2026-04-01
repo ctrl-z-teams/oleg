@@ -13,9 +13,11 @@ type ViewState struct {
 	Chats          []domain.Chat
 	FilteredChats  []domain.Chat
 	SelectedChatID string
+	SelectedUser   domain.User
 	Messages       []domain.Message
 	Filter         string
 	Error          string
+	IsUserInfoOpen bool
 }
 
 type Controller struct {
@@ -41,6 +43,7 @@ func (c *Controller) Start(ctx context.Context) error {
 	c.state.FilteredChats = chats
 	if len(chats) > 0 {
 		c.state.SelectedChatID = chats[0].ID
+		c.state.SelectedUser = chats[0].PrimaryUser
 	}
 	c.mu.Unlock()
 
@@ -78,8 +81,22 @@ func (c *Controller) Snapshot() ViewState {
 func (c *Controller) SelectChat(ctx context.Context, chatID string) error {
 	c.mu.Lock()
 	c.state.SelectedChatID = chatID
+	for _, chat := range c.state.Chats {
+		if chat.ID == chatID {
+			c.state.SelectedUser = chat.PrimaryUser
+			break
+		}
+	}
+	c.state.IsUserInfoOpen = false
 	c.mu.Unlock()
 	return c.LoadMessages(ctx, chatID)
+}
+
+func (c *Controller) ToggleUserInfoPanel() {
+	c.mu.Lock()
+	c.state.IsUserInfoOpen = !c.state.IsUserInfoOpen
+	c.mu.Unlock()
+	c.emit()
 }
 
 func (c *Controller) SetFilter(query string) {

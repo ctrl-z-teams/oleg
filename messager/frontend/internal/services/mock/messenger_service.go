@@ -12,6 +12,8 @@ import (
 
 type MessengerService struct {
 	mu          sync.RWMutex
+	currentUser domain.User
+	users       map[string]domain.User
 	chats       []domain.Chat
 	messages    map[string][]domain.Message
 	subscribers map[int]chan domain.MessageUpdate
@@ -20,19 +22,28 @@ type MessengerService struct {
 
 func NewMessengerService() *MessengerService {
 	now := time.Now()
+	users := map[string]domain.User{
+		"me":       {ID: "me", DisplayName: "You", Username: "you", Status: "online", About: "Desktop client owner"},
+		"u-anna":   {ID: "u-anna", DisplayName: "Anna Rossi", Username: "anna", Status: "online", About: "Product designer"},
+		"u-roman":  {ID: "u-roman", DisplayName: "Roman Lee", Username: "roman", Status: "away", About: "Product manager"},
+		"u-olivia": {ID: "u-olivia", DisplayName: "Olivia Kim", Username: "olivia", Status: "online", About: "Operations lead"},
+	}
+
 	return &MessengerService{
+		currentUser: users["me"],
+		users:       users,
 		chats: []domain.Chat{
-			{ID: "chat-design", Title: "Design Team", Subtitle: "UI review in 20 min", UnreadCount: 2},
-			{ID: "chat-product", Title: "Product", Subtitle: "Roadmap draft ready", UnreadCount: 0},
-			{ID: "chat-ops", Title: "Ops", Subtitle: "Staging is green", UnreadCount: 0},
+			{ID: "chat-design", Title: "Design Team", Subtitle: "UI review in 20 min", UnreadCount: 2, ParticipantIDs: []string{"me", "u-anna"}, PrimaryUser: users["u-anna"]},
+			{ID: "chat-product", Title: "Product", Subtitle: "Roadmap draft ready", UnreadCount: 0, ParticipantIDs: []string{"me", "u-roman"}, PrimaryUser: users["u-roman"]},
+			{ID: "chat-ops", Title: "Ops", Subtitle: "Staging is green", UnreadCount: 0, ParticipantIDs: []string{"me", "u-olivia"}, PrimaryUser: users["u-olivia"]},
 		},
 		messages: map[string][]domain.Message{
 			"chat-design": {
-				{ID: "m-1", ChatID: "chat-design", SenderID: "u-anna", SenderName: "Anna", Text: "Давайте выровняем отступы и состояние пустого чата.", CreatedAt: now.Add(-28 * time.Minute), UpdatedAt: now.Add(-28 * time.Minute), CheckerStatus: domain.CheckerPassed, DeliveryStatus: domain.DeliveryRead},
-				{ID: "m-2", ChatID: "chat-design", SenderID: "me", SenderName: "You", Text: "Сделаю сегодня и подготовлю финальный UI слой под интеграцию backend/checker.", CreatedAt: now.Add(-24 * time.Minute), UpdatedAt: now.Add(-24 * time.Minute), IsOutgoing: true, CheckerStatus: domain.CheckerPassed, DeliveryStatus: domain.DeliveryRead},
+				{ID: "m-1", ChatID: "chat-design", SenderID: "u-anna", SenderName: users["u-anna"].DisplayName, Text: "Давайте выровняем отступы и состояние пустого чата.", CreatedAt: now.Add(-28 * time.Minute), UpdatedAt: now.Add(-28 * time.Minute), CheckerStatus: domain.CheckerPassed, DeliveryStatus: domain.DeliveryRead},
+				{ID: "m-2", ChatID: "chat-design", SenderID: "me", SenderName: users["me"].DisplayName, Text: "Сделаю сегодня и подготовлю финальный UI слой под интеграцию backend/checker.", CreatedAt: now.Add(-24 * time.Minute), UpdatedAt: now.Add(-24 * time.Minute), IsOutgoing: true, CheckerStatus: domain.CheckerPassed, DeliveryStatus: domain.DeliveryRead},
 			},
 			"chat-product": {
-				{ID: "m-3", ChatID: "chat-product", SenderID: "u-roman", SenderName: "Roman", Text: "Нужен production-ready desktop client без backend на этом этапе.", CreatedAt: now.Add(-56 * time.Minute), UpdatedAt: now.Add(-56 * time.Minute), CheckerStatus: domain.CheckerPassed, DeliveryStatus: domain.DeliveryDelivered},
+				{ID: "m-3", ChatID: "chat-product", SenderID: "u-roman", SenderName: users["u-roman"].DisplayName, Text: "Нужен production-ready desktop client без backend на этом этапе.", CreatedAt: now.Add(-56 * time.Minute), UpdatedAt: now.Add(-56 * time.Minute), CheckerStatus: domain.CheckerPassed, DeliveryStatus: domain.DeliveryDelivered},
 			},
 			"chat-ops": {},
 		},
@@ -64,8 +75,8 @@ func (s *MessengerService) SendMessage(_ context.Context, chatID, text string) (
 	message := domain.Message{
 		ID:             fmt.Sprintf("m-%d", time.Now().UnixNano()),
 		ChatID:         chatID,
-		SenderID:       "me",
-		SenderName:     "You",
+		SenderID:       s.currentUser.ID,
+		SenderName:     s.currentUser.DisplayName,
 		Text:           text,
 		CreatedAt:      time.Now(),
 		UpdatedAt:      time.Now(),
