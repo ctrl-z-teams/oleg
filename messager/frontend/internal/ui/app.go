@@ -1,10 +1,11 @@
 package ui
 
 import (
-	"fmt"
+	"image/color"
 	"strings"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
@@ -13,6 +14,72 @@ import (
 	"messager/frontend/internal/app"
 	"messager/frontend/internal/domain"
 )
+
+var (
+	checkerOnColor = color.NRGBA{R: 245, G: 158, B: 11, A: 255}
+	userOnColor    = color.NRGBA{R: 34, G: 197, B: 94, A: 255}
+	offColor       = color.NRGBA{R: 203, G: 213, B: 225, A: 255}
+	bubbleColor    = color.NRGBA{R: 248, G: 250, B: 252, A: 255}
+	bubbleErrColor = color.NRGBA{R: 254, G: 242, B: 242, A: 255}
+)
+
+type messageItem struct {
+	*fyne.Container
+	name      *widget.Label
+	body      *widget.Label
+	bubbleBG  *canvas.Rectangle
+	checkMark []*canvas.Circle
+}
+
+func newMessageItem() *messageItem {
+	name := widget.NewLabel("")
+	name.TextStyle = fyne.TextStyle{Bold: true}
+
+	body := widget.NewLabel("")
+	body.Wrapping = fyne.TextWrapWord
+
+	bg := canvas.NewRectangle(bubbleColor)
+	bubble := container.NewStack(bg, container.NewPadded(body))
+
+	marks := []*canvas.Circle{newMark(), newMark(), newMark(), newMark()}
+	checks := container.NewHBox(layout.NewSpacer(), marks[0], marks[1], marks[2], marks[3])
+
+	root := container.NewVBox(name, bubble, checks)
+	return &messageItem{Container: root, name: name, body: body, bubbleBG: bg, checkMark: marks}
+}
+
+func newMark() *canvas.Circle {
+	c := canvas.NewCircle(offColor)
+	c.SetMinSize(fyne.NewSize(8, 8))
+	return c
+}
+
+func (m *messageItem) Bind(msg domain.Message) {
+	m.name.SetText(msg.Sender.Username)
+	m.body.SetText(msg.Body)
+
+	if msg.Delivery.CheckerDenied {
+		m.bubbleBG.FillColor = bubbleErrColor
+	} else {
+		m.bubbleBG.FillColor = bubbleColor
+	}
+	m.bubbleBG.Refresh()
+
+	for i := 0; i < 4; i++ {
+		isOn := int(msg.Delivery.Stage) >= i+1
+		if !isOn {
+			m.checkMark[i].FillColor = offColor
+			m.checkMark[i].Refresh()
+			continue
+		}
+		if i < 2 {
+			m.checkMark[i].FillColor = checkerOnColor
+		} else {
+			m.checkMark[i].FillColor = userOnColor
+		}
+		m.checkMark[i].Refresh()
+	}
+}
 
 type MessengerUI struct {
 	store           *app.Store
@@ -57,14 +124,9 @@ func (m *MessengerUI) Build() fyne.CanvasObject {
 	m.messages = m.store.Messages(m.selectedChat)
 	m.messageList = widget.NewList(
 		func() int { return len(m.messages) },
-		func() fyne.CanvasObject {
-			label := widget.NewLabel("")
-			label.Wrapping = fyne.TextWrapWord
-			return label
-		},
+		func() fyne.CanvasObject { return newMessageItem() },
 		func(i widget.ListItemID, o fyne.CanvasObject) {
-			msg := m.messages[i]
-			o.(*widget.Label).SetText(fmt.Sprintf("[%s] %s\n%s", msg.Sender.Username, msg.Body, renderDelivery(msg.Delivery)))
+			o.(*messageItem).Bind(m.messages[i])
 		},
 	)
 
@@ -121,24 +183,6 @@ func (m *MessengerUI) filterContacts(query string) {
 func (m *MessengerUI) refreshMessages() {
 	m.messages = m.store.Messages(m.selectedChat)
 	m.messageList.Refresh()
-}
-
-func renderDelivery(d domain.MessageDelivery) string {
-	if d.CheckerDenied {
-		return "❌ Ошибка checker: " + d.ErrorText
-	}
-
-	ticks := make([]string, 4)
-	for i := 1; i <= 4; i++ {
-		if int(d.Stage) >= i {
-			ticks[i-1] = "☑"
-		} else {
-			ticks[i-1] = "☐"
-		}
-	}
-
-	legend := "1→checker, 2→approved, 3→sent, 4→read"
-	return fmt.Sprintf("Статус: %s %s %s %s (%s)", ticks[0], ticks[1], ticks[2], ticks[3], legend)
 }
 
 func currentWindow() fyne.Window {
