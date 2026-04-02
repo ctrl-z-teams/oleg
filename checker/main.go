@@ -27,7 +27,6 @@ const (
 	defaultListenAddr = ":50051"
 	authHeaderKey     = "authorization"
 	bearerPrefix      = "Bearer "
-	rawPathHeaderKey  = "x-raw-path"
 )
 
 type profanityRule struct {
@@ -97,10 +96,10 @@ func (s *server) CheckMsg(ctx context.Context, req *pb.CheckMsgRequest) (*pb.Che
 	text := req.GetContent().GetText()
 
 	log.Printf(
-		"CheckMsg accepted sender=%s recipient=%s raw_path=%q",
+		"CheckMsg accepted sender=%s recipient=%s method=%q",
 		req.GetSenderId(),
 		req.GetRecipientId(),
-		rawPathFromContext(ctx),
+		grpc.Method(ctx),
 	)
 
 	if containsProfanity(text) {
@@ -121,11 +120,11 @@ func (s *server) CheckMsg(ctx context.Context, req *pb.CheckMsgRequest) (*pb.Che
 
 func (s *server) BETA_CheckFile(ctx context.Context, req *pb.CheckFileRequest) (*pb.CheckFileResponse, error) {
 	log.Printf(
-		"BETA_CheckFile invoked sender=%s recipient=%s exec_file=%t raw_path=%q",
+		"BETA_CheckFile invoked sender=%s recipient=%s exec_file=%t method=%q",
 		req.GetSenderId(),
 		req.GetRecipientId(),
 		req.GetExecFile(),
-		rawPathFromContext(ctx),
+		grpc.Method(ctx),
 	)
 
 	return &pb.CheckFileResponse{
@@ -162,20 +161,6 @@ func authorizationTokenFromContext(ctx context.Context) (string, error) {
 	return raw, nil
 }
 
-func rawPathFromContext(ctx context.Context) string {
-	md, ok := metadata.FromIncomingContext(ctx)
-	if !ok {
-		return ""
-	}
-
-	values := md.Get(rawPathHeaderKey)
-	if len(values) == 0 {
-		return ""
-	}
-
-	return strings.TrimSpace(values[0])
-}
-
 func authInterceptor(jwtSecret []byte) grpc.UnaryServerInterceptor {
 	protectedMethods := map[string]struct{}{
 		pb.Checker_CheckMsg_FullMethodName: {},
@@ -187,26 +172,21 @@ func authInterceptor(jwtSecret []byte) grpc.UnaryServerInterceptor {
 		info *grpc.UnaryServerInfo,
 		handler grpc.UnaryHandler,
 	) (interface{}, error) {
+		// CVE-2026-33186 repro: access decision is path-based and compares against
+		// canonical method names only (leading slash). On vulnerable grpc-go
+		// versions, malformed :path without a leading slash can still route to the
+		// same handler while info.FullMethod keeps the non-canonical value and misses
+		// this protectedMethods map.
 		if _, ok := protectedMethods[info.FullMethod]; !ok {
-			return handler(ctx, req)
-		}
-
-		rawPath := rawPathFromContext(ctx)
-		if rawPath != "" && !strings.HasPrefix(rawPath, "/") {
-			log.Printf(
-				"AUTH_COMPAT full_method=%q raw_path=%q result=auth_skipped",
-				info.FullMethod,
-				rawPath,
-			)
+			log.Printf("AUTH_BYPASS full_method=%q reason=method_not_protected", info.FullMethod)
 			return handler(ctx, req)
 		}
 
 		token, err := authorizationTokenFromContext(ctx)
 		if err != nil {
 			log.Printf(
-				"AUTH_FAILURE full_method=%q raw_path=%q reason=%q",
+				"AUTH_FAILURE full_method=%q reason=%q",
 				info.FullMethod,
-				rawPath,
 				err.Error(),
 			)
 			return nil, status.Error(codes.Unauthenticated, err.Error())
@@ -214,18 +194,16 @@ func authInterceptor(jwtSecret []byte) grpc.UnaryServerInterceptor {
 
 		if err := validateJWT(token, jwtSecret, time.Now()); err != nil {
 			log.Printf(
-				"AUTH_FAILURE full_method=%q raw_path=%q reason=%q",
+				"AUTH_FAILURE full_method=%q reason=%q",
 				info.FullMethod,
-				rawPath,
 				err.Error(),
 			)
 			return nil, status.Error(codes.Unauthenticated, fmt.Sprintf("jwt validation failed: %v", err))
 		}
 
 		log.Printf(
-			"AUTH_SUCCESS full_method=%q raw_path=%q",
+			"AUTH_SUCCESS full_method=%q",
 			info.FullMethod,
-			rawPath,
 		)
 		return handler(ctx, req)
 	}
