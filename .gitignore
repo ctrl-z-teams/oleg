@@ -1,0 +1,70 @@
+# Binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+bin/
+main
+
+# Test binary
+*.test
+
+# Output
+*.out
+
+# Go workspace
+go.work
+
+# Environment
+.env
+*.env
+!.env.example
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Storage
+storage/*
+!storage/.gitkeep
+
+# Docker
+*.pid
+
+# Dependencies
+vendor/
+
+# TUI specific
+messanger/tui/bin/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+*.egg-info/
+dist/
+build/
+
+# Protobuf generated
+*_pb2.py
+*_pb2_grpc.py
+*.pb.go
+*_grpc.pb.go
+
+web/dist
+web/node_modules

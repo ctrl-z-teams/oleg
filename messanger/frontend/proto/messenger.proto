@@ -1,0 +1,156 @@
+syntax = "proto3";
+
+package messenger;
+
+option go_package = "messager/frontend/proto;proto";
+
+service MessengerService {
+  // Auth
+  rpc Register(RegisterRequest) returns (AuthResponse);
+  rpc Login(LoginRequest) returns (AuthResponse);
+  
+  // Users
+  rpc GetUser(GetUserRequest) returns (User);
+  rpc SearchUsers(SearchUsersRequest) returns (SearchUsersResponse);
+  rpc UpdateProfile(UpdateProfileRequest) returns (User);
+  rpc UploadAvatar(stream UploadAvatarRequest) returns (UploadAvatarResponse);
+  
+  // Conversations
+  rpc GetConversations(GetConversationsRequest) returns (GetConversationsResponse);
+  rpc GetConversation(GetConversationRequest) returns (Conversation);
+  
+  // Messages
+  rpc SendMessage(SendMessageRequest) returns (Message);
+  rpc SendFile(stream SendFileRequest) returns (Message);
+  rpc GetMessages(GetMessagesRequest) returns (GetMessagesResponse);
+}
+
+message User {
+  string id = 1;
+  string username = 2;
+  string email = 3;
+  string display_name = 4;
+  string bio = 5;
+  string avatar_url = 6;
+  int64 created_at = 7;
+}
+
+message Message {
+  string id = 1;
+  string conversation_id = 2;
+  string sender_id = 3;
+  string content_type = 4;
+  string text_content = 5;
+  string file_name = 6;
+  string file_url = 7;
+  int64 file_size = 8;
+  string checker_comment = 9;
+  int64 created_at = 10;
+}
+
+message Conversation {
+  string id = 1;
+  repeated User participants = 2;
+  Message last_message = 3;
+  int64 created_at = 4;
+  int64 updated_at = 5;
+}
+
+// Auth
+message RegisterRequest {
+  string username = 1;
+  string email = 2;
+  string password = 3;
+}
+
+message LoginRequest {
+  string username = 1;
+  string password = 2;
+}
+
+message AuthResponse {
+  string access_token = 1;
+  User user = 2;
+}
+
+// Messages
+message SendMessageRequest {
+  string recipient_id = 1;
+  string text_content = 2;
+  string checker_jwt = 3;
+}
+
+message SendFileRequest {
+  oneof data {
+    FileMetadata metadata = 1;
+    bytes chunk = 2;
+  }
+}
+
+message FileMetadata {
+  string recipient_id = 1;
+  string filename = 2;
+  int64 file_size = 3;
+  string checker_jwt = 4;
+}
+
+message GetMessagesRequest {
+  string conversation_id = 1;
+  int32 limit = 2;
+  int64 before_timestamp = 3;
+}
+
+message GetMessagesResponse {
+  repeated Message messages = 1;
+  bool has_more = 2;
+}
+
+// Users
+message GetUserRequest {
+  string user_id = 1;
+}
+
+message SearchUsersRequest {
+  string query = 1;
+  int32 limit = 2;
+}
+
+message SearchUsersResponse {
+  repeated User users = 1;
+}
+
+message UpdateProfileRequest {
+  string display_name = 1;
+  string bio = 2;
+}
+
+message UploadAvatarRequest {
+  oneof data {
+    AvatarMetadata metadata = 1;
+    bytes chunk = 2;
+  }
+}
+
+message AvatarMetadata {
+  string filename = 1;
+  int64 file_size = 2;
+}
+
+message UploadAvatarResponse {
+  string avatar_url = 1;
+}
+
+// Conversations
+message GetConversationsRequest {
+  int32 limit = 1;
+  int32 offset = 2;
+}
+
+message GetConversationsResponse {
+  repeated Conversation conversations = 1;
+  int32 total = 2;
+}
+
+message GetConversationRequest {
+  string conversation_id = 1;
+}

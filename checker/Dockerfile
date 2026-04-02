@@ -11,7 +11,7 @@ RUN go mod download
 
 # Copy source code and proto files
 COPY main.go ./
-COPY checker/proto/ ./checker/proto/
+COPY *.pb.go ./checker/proto/
 COPY internal/ ./internal/
 
 # Build the application
