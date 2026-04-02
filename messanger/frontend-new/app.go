@@ -204,6 +204,9 @@ func (a *App) GetConversations() ([]*models.Conversation, error) {
 		return nil, err
 	}
 	fmt.Printf("[GET CONVERSATIONS SUCCESS] Found %d conversations\n", len(convs))
+	for i, conv := range convs {
+		fmt.Printf("  [%d] Conversation ID: %s, Participants: %d\n", i+1, conv.ID, len(conv.Participants))
+	}
 	return convs, nil
 }
 
