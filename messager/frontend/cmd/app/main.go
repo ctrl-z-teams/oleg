@@ -1,7 +1,5 @@
 package main
 
-import "messager/frontend/internal/bootstrap"
+import "messager/frontend/internal/app"
 
-func main() {
-	bootstrap.Run()
-}
+func main() { app.Run() }
