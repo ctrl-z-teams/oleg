@@ -1,5 +1,5 @@
 services:
-  # PostgreSQL Database
+  # PostgreSQL Database for Messenger
   postgres:
     image: postgres:15-alpine
     container_name: oleg_postgres
@@ -24,6 +24,61 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # PostgreSQL Database for Checker
+  checker_postgres:
+    image: postgres:15-alpine
+    container_name: oleg_checker_postgres
+    environment:
+      POSTGRES_DB: checker
+      POSTGRES_USER: checker
+      POSTGRES_PASSWORD: checker_password
+    ports:
+      - "5433:5432"
+    volumes:
+      - checker_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U checker"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - oleg_network
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Checker Service
+  checker:
+    build:
+      context: ./checker
+      dockerfile: Dockerfile
+    container_name: oleg_checker
+    environment:
+      JWT_SECRET: ppppppp
+      BETA_JWT_SECRET: beta_secret_key_12345
+      CHECKER_ID: checker-main-001
+      LISTEN_ADDR: ":50052"
+      DB_HOST: checker_postgres
+      DB_PORT: "5432"
+      DB_USER: checker
+      DB_PASSWORD: checker_password
+      DB_NAME: checker
+    ports:
+      - "50052:50052"
+    depends_on:
+      checker_postgres:
+        condition: service_healthy
+    networks:
+      - oleg_network
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
   # Messenger Backend
   backend:
     build:
@@ -41,6 +96,7 @@ services:
       JWT_SECRET: your_jwt_secret_change_in_production
       JWT_EXPIRATION_HOURS: 24
       CHECKER_JWT_SECRET: shared_secret_with_checker
+      CHECKER_GRPC_ADDR: checker:50052
       STORAGE_PATH: /app/storage
       LOG_LEVEL: DEBUG
       LOG_FILE: /app/logs/backend.log
@@ -53,6 +109,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      checker:
+        condition: service_started
     networks:
       - oleg_network
     logging:
@@ -64,6 +122,8 @@ services:
 
 volumes:
   postgres_data:
+    driver: local
+  checker_postgres_data:
     driver: local
   backend_storage:
     driver: local
