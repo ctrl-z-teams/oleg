@@ -85,30 +85,43 @@ func (s *Store) Login(ctx context.Context, username, password string, remember b
 	s.emit()
 	session, err := s.authSvc.Login(ctx, username, password, remember)
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.state.Auth.Loading = false
 	if err != nil {
 		s.state.Auth.Error = err.Error()
+		s.mu.Unlock()
 		s.emit()
 		return
 	}
 	s.state.Auth.Session = session
+	s.state.Auth.RememberMe = remember
+	s.state.Auth.Error = ""
 	_ = s.sessions.Set(ctx, session)
+	s.mu.Unlock()
 	go s.LoadChats(ctx)
 	s.emit()
 }
 
 func (s *Store) Register(ctx context.Context, username, password, displayName string) {
+	s.mu.Lock()
+	s.state.Auth.Loading = true
+	s.state.Auth.Error = ""
+	s.mu.Unlock()
+	s.emit()
+
 	session, err := s.authSvc.Register(ctx, username, password, displayName)
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.state.Auth.Loading = false
 	if err != nil {
 		s.state.Auth.Error = err.Error()
+		s.mu.Unlock()
 		s.emit()
 		return
 	}
 	s.state.Auth.Session = session
+	s.state.Auth.RememberMe = true
+	s.state.Auth.Error = ""
 	_ = s.sessions.Set(ctx, session)
+	s.mu.Unlock()
 	go s.LoadChats(ctx)
 	s.emit()
 }
@@ -130,18 +143,20 @@ func (s *Store) LoadChats(ctx context.Context) {
 	s.emit()
 	chats, err := s.chatSvc.ListChats(ctx, filter)
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.state.ChatList.Loading = false
 	if err != nil {
 		s.state.ChatList.Error = err.Error()
+		s.mu.Unlock()
 		s.emit()
 		return
 	}
 	s.state.ChatList.Items = chats
+	s.state.ChatList.Error = ""
 	if s.state.Chat.SelectedChatID == "" && len(chats) > 0 {
 		s.state.Chat.SelectedChatID = chats[0].ID
 		go s.LoadMessages(ctx, chats[0].ID, 0, 30)
 	}
+	s.mu.Unlock()
 	s.emit()
 }
 
@@ -167,15 +182,17 @@ func (s *Store) LoadMessages(ctx context.Context, chatID string, offset, limit i
 	s.emit()
 	msgs, err := s.chatSvc.ListMessages(ctx, chatID, offset, limit)
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.state.Chat.Loading = false
 	if err != nil {
 		s.state.Chat.Error = err.Error()
+		s.mu.Unlock()
 		s.emit()
 		return
 	}
 	s.state.Chat.Messages = msgs
 	s.state.Chat.HasMore = len(msgs) >= limit
+	s.state.Chat.Error = ""
+	s.mu.Unlock()
 	s.emit()
 }
 
