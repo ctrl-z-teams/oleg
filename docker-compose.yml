@@ -93,9 +93,9 @@ services:
       DB_PASSWORD: messenger_pass
       DB_NAME: messenger
       DB_SSLMODE: disable
-      JWT_SECRET: your_jwt_secret_change_in_production
+      JWT_SECRET: ppppppp
       JWT_EXPIRATION_HOURS: 24
-      CHECKER_JWT_SECRET: shared_secret_with_checker
+      CHECKER_JWT_SECRET: ppppppp
       CHECKER_GRPC_ADDR: checker:50052
       STORAGE_PATH: /app/storage
       LOG_LEVEL: DEBUG
