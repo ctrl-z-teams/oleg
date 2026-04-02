@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 
+	"fyne.io/fyne/v2"
 	fyneapp "fyne.io/fyne/v2/app"
 	"messager/frontend/internal/auth"
 	"messager/frontend/internal/config"
@@ -27,7 +28,7 @@ func Run() {
 	store := state.NewStore(authSvc, sessions, chatSvc)
 
 	store.SetOnChange(func(st state.AppState) {
-		a.Driver().RunOnMain(func() {
+		fyne.Do(func() {
 			w.SetContent(screens.Root(store, st))
 		})
 	})
