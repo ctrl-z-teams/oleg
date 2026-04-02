@@ -56,7 +56,7 @@ services:
       dockerfile: Dockerfile
     container_name: oleg_checker
     environment:
-      JWT_SECRET: ppppppp
+      JWT_SECRET: 771ec3807515fd7a8369f4f5e9ec0f6e605591b6a6353e922ee3c7c9a2cd4727
       BETA_JWT_SECRET: beta_secret_key_12345
       CHECKER_ID: checker-main-001
       LISTEN_ADDR: ":50052"
@@ -93,9 +93,9 @@ services:
       DB_PASSWORD: messenger_pass
       DB_NAME: messenger
       DB_SSLMODE: disable
-      JWT_SECRET: ppppppp
+      JWT_SECRET: 771ec3807515fd7a8369f4f5e9ec0f6e605591b6a6353e922ee3c7c9a2cd4727
       JWT_EXPIRATION_HOURS: 24
-      CHECKER_JWT_SECRET: ppppppp
+      CHECKER_JWT_SECRET: 771ec3807515fd7a8369f4f5e9ec0f6e605591b6a6353e922ee3c7c9a2cd4727
       CHECKER_GRPC_ADDR: checker:50052
       STORAGE_PATH: /app/storage
       LOG_LEVEL: DEBUG

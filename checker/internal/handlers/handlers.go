@@ -78,6 +78,7 @@ func (s *Server) CheckMsg(ctx context.Context, req *pb.CheckMsgRequest) (*pb.Che
 	}
 
 	payload := map[string]interface{}{
+		"iss":          "checker-service",
 		"checker_id":   s.checkerID,
 		"sender_id":    req.GetSenderId(),
 		"recipient_id": req.GetRecipientId(),
