@@ -26,7 +26,11 @@ func Run() {
 	sessions := auth.NewSessionManager(storage)
 	store := state.NewStore(authSvc, sessions, chatSvc)
 
-	store.SetOnChange(func(st state.AppState) { w.SetContent(screens.Root(store, st)) })
+	store.SetOnChange(func(st state.AppState) {
+		a.Driver().RunOnMain(func() {
+			w.SetContent(screens.Root(store, st))
+		})
+	})
 	store.Bootstrap(context.Background())
 	w.SetContent(screens.Root(store, store.Snapshot()))
 	w.ShowAndRun()

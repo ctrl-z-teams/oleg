@@ -50,6 +50,13 @@ func AuthScreen(store *state.Store, st state.AppState) fyne.CanvasObject {
 	}
 	form.Objects[0] = widget.NewLabelWithStyle(titleText, fyne.TextAlignCenter, fyne.TextStyle{Bold: true})
 	toggle.SetText(toggleText)
+	if st.Auth.Loading {
+		submit.Disable()
+		toggle.Disable()
+	} else {
+		submit.Enable()
+		toggle.Enable()
+	}
 	form.Add(submit)
 	form.Add(toggle)
 	form.Add(errorLabel)
