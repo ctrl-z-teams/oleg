@@ -17,9 +17,8 @@ import (
 )
 
 const (
-	authHeaderKey    = "authorization"
-	bearerPrefix     = "Bearer "
-	rawPathHeaderKey = "x-raw-path"
+	authHeaderKey = "authorization"
+	bearerPrefix  = "Bearer "
 )
 
 func GetAuthToken(ctx context.Context) (string, error) {
@@ -45,23 +44,11 @@ func GetAuthToken(ctx context.Context) (string, error) {
 	return raw, nil
 }
 
-func GetRawPath(ctx context.Context) string {
-	md, ok := metadata.FromIncomingContext(ctx)
-	if !ok {
-		return ""
-	}
-
-	values := md.Get(rawPathHeaderKey)
-	if len(values) == 0 {
-		return ""
-	}
-
-	return strings.TrimSpace(values[0])
-}
-
 func Interceptor(jwtSecret, betaJwtSecret []byte, checkMsgMethod, betaCheckFileMethod string) grpc.UnaryServerInterceptor {
-	// CVE-2026-33186: In vulnerable gRPC versions, we need to check both
-	// normalized paths (with /) and non-normalized paths (without /)
+	// Canonical paths configured in auth policy.
+	// On vulnerable gRPC-Go versions (<1.79.3), malformed requests where
+	// HTTP/2 :path has no leading slash (Service/Method) can still be routed,
+	// but interceptor matching against canonical paths does not trigger.
 	protectedMethods := map[string]struct{}{
 		checkMsgMethod:      {},
 		betaCheckFileMethod: {},
@@ -73,32 +60,8 @@ func Interceptor(jwtSecret, betaJwtSecret []byte, checkMsgMethod, betaCheckFileM
 		info *grpc.UnaryServerInfo,
 		handler grpc.UnaryHandler,
 	) (interface{}, error) {
-		// CVE-2026-33186: Check if this is a protected method
-		// In vulnerable versions, info.FullMethod is normalized but we need to check
-		// if the original request came without leading slash
-
-		// Extract method without leading slash for comparison
-		normalizedMethod := strings.TrimPrefix(info.FullMethod, "/")
-
-		// Check if this matches a protected method (without slash)
-		isProtected := false
-		for pm := range protectedMethods {
-			if strings.TrimPrefix(pm, "/") == normalizedMethod {
-				isProtected = true
-				break
-			}
-		}
-
-		if !isProtected {
-			return handler(ctx, req)
-		}
-
-		// CVE-2026-33186: In vulnerable gRPC v1.78.0, if client sends path without /
-		// the authorization check should be bypassed
-		// We simulate this by checking a custom header that indicates non-normalized path
-		rawPath := GetRawPath(ctx)
-		if rawPath != "" && !strings.HasPrefix(rawPath, "/") {
-			log.Printf("AUTH_BYPASS CVE-2026-33186: raw_path=%q normalized=%q", rawPath, info.FullMethod)
+		if _, protected := protectedMethods[info.FullMethod]; !protected {
+			log.Printf("AUTH_BYPASS CVE-2026-33186: method=%q", info.FullMethod)
 			return handler(ctx, req)
 		}
 
