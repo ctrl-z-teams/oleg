@@ -44,6 +44,15 @@ func GetAuthToken(ctx context.Context) (string, error) {
 	return raw, nil
 }
 
+func GetRawPath(ctx context.Context) string {
+	method, ok := grpc.Method(ctx)
+	if !ok {
+		return ""
+	}
+
+	return strings.TrimSpace(method)
+}
+
 func Interceptor(jwtSecret, betaJwtSecret []byte, checkMsgMethod, betaCheckFileMethod string) grpc.UnaryServerInterceptor {
 	// Canonical paths configured in auth policy.
 	// On vulnerable gRPC-Go versions (<1.79.3), malformed requests where
