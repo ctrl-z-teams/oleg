@@ -1,0 +1,29 @@
+# Binaries
+checker-test
+checker-service
+main
+checker/main
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Test coverage
+*.out
+coverage.html
+
+# Temporary files
+tmp/
+temp/
+
+# Env files (use docker-compose env instead)
+checker/.env

@@ -1,0 +1,52 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: checker-postgres
+    environment:
+      POSTGRES_USER: checker
+      POSTGRES_PASSWORD: checker_password
+      POSTGRES_DB: checker
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U checker"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - checker-network
+
+  checker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: checker-service
+    environment:
+      JWT_SECRET: ${JWT_SECRET:-ppppppp}
+      BETA_JWT_SECRET: ${BETA_JWT_SECRET:-beta_secret_key_12345}
+      CHECKER_ID: ${CHECKER_ID:-checker-main-001}
+      LISTEN_ADDR: ":50051"
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USER: checker
+      DB_PASSWORD: checker_password
+      DB_NAME: checker
+    ports:
+      - "50051:50051"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - checker-network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+
+networks:
+  checker-network:
+    driver: bridge
