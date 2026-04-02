@@ -19,6 +19,7 @@ import (
 	"time"
 
 	pb "checker/checker/proto"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -32,7 +33,24 @@ const (
 	bearerPrefix      = "Bearer "
 	rawPathHeaderKey  = "x-raw-path"
 	maxFileSizeBytes  = 5 * 1024 * 1024 // 5 MB
+
+	dbLogMethodCheckMsg      = "CheckMsg"
+	dbLogMethodBETACheckFile = "BETA_CheckFile"
 )
+
+const insertCheckerLogSQL = `
+INSERT INTO checker_request_logs (
+	request_time,
+	method,
+	sender_id,
+	recipient_id,
+	filename,
+	file_size,
+	exec_file,
+	result,
+	comment
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+`
 
 type profanityRule struct {
 	category string
@@ -97,6 +115,7 @@ var blockedExt = map[string]struct{}{
 type server struct {
 	pb.UnimplementedCheckerServer
 	jwtSecret []byte
+	dbPool    *pgxpool.Pool
 }
 
 type jwtClaims struct {
@@ -107,44 +126,63 @@ type jwtClaims struct {
 
 func (s *server) CheckMsg(ctx context.Context, req *pb.CheckMsgRequest) (*pb.CheckMsgResponse, error) {
 	text := req.GetContent().GetText()
+	senderID := req.GetSenderId()
+	recipientID := req.GetRecipientId()
 
 	log.Printf(
 		"CheckMsg accepted sender=%s recipient=%s raw_path=%q",
-		req.GetSenderId(),
-		req.GetRecipientId(),
+		senderID,
+		recipientID,
 		rawPathFromContext(ctx),
 	)
 
 	if containsProfanity(text) {
 		categories := detectProfanityCategories(text)
-		return &pb.CheckMsgResponse{
+		resp := &pb.CheckMsgResponse{
 			Status:      pb.ValidationStatus_VALIDATION_FAILED,
 			Comment:     buildProfanityComment(text, categories),
 			SignedToken: "",
-		}, nil
+		}
+		s.logRequest(dbLogMethodCheckMsg, senderID, recipientID, "", 0, false, resp.GetStatus().String(), resp.GetComment())
+		return resp, nil
 	}
 
-	return &pb.CheckMsgResponse{
+	resp := &pb.CheckMsgResponse{
 		Status:      pb.ValidationStatus_VALIDATION_SUCCESS,
 		Comment:     "message passed validation",
 		SignedToken: "",
-	}, nil
+	}
+	s.logRequest(dbLogMethodCheckMsg, senderID, recipientID, "", 0, false, resp.GetStatus().String(), resp.GetComment())
+	return resp, nil
 }
 
 func (s *server) BETA_CheckFile(ctx context.Context, req *pb.CheckFileRequest) (*pb.CheckFileResponse, error) {
+	senderID := req.GetSenderId()
+	recipientID := req.GetRecipientId()
+	execFile := req.GetExecFile()
+	fileSize := 0
+	filename := ""
+
+	if req != nil && req.GetContent() != nil {
+		fileSize = len(req.GetContent().GetContent())
+		filename = strings.TrimSpace(req.GetContent().GetFilename())
+	}
+
 	fail := func(comment string) (*pb.CheckFileResponse, error) {
-		return &pb.CheckFileResponse{
+		resp := &pb.CheckFileResponse{
 			Status:      pb.ValidationStatus_VALIDATION_FAILED,
 			Comment:     comment,
 			SignedToken: "",
-		}, nil
+		}
+		s.logRequest(dbLogMethodBETACheckFile, senderID, recipientID, filename, fileSize, execFile, resp.GetStatus().String(), resp.GetComment())
+		return resp, nil
 	}
 
 	log.Printf(
 		"BETA_CheckFile invoked sender=%s recipient=%s exec_file=%t raw_path=%q",
-		req.GetSenderId(),
-		req.GetRecipientId(),
-		req.GetExecFile(),
+		senderID,
+		recipientID,
+		execFile,
 		rawPathFromContext(ctx),
 	)
 
@@ -152,7 +190,7 @@ func (s *server) BETA_CheckFile(ctx context.Context, req *pb.CheckFileRequest) (
 		return fail("empty file payload")
 	}
 
-	filename := strings.TrimSpace(req.GetContent().GetFilename())
+	filename = strings.TrimSpace(req.GetContent().GetFilename())
 	if filename == "" {
 		return fail("filename is required")
 	}
@@ -170,11 +208,48 @@ func (s *server) BETA_CheckFile(ctx context.Context, req *pb.CheckFileRequest) (
 		}
 	}
 
-	return &pb.CheckFileResponse{
+	resp := &pb.CheckFileResponse{
 		Status:      pb.ValidationStatus_VALIDATION_SUCCESS,
 		Comment:     "ok",
 		SignedToken: "",
-	}, nil
+	}
+	s.logRequest(dbLogMethodBETACheckFile, senderID, recipientID, filename, fileSize, execFile, resp.GetStatus().String(), resp.GetComment())
+	return resp, nil
+}
+
+func (s *server) logRequest(
+	method string,
+	senderID string,
+	recipientID string,
+	filename string,
+	fileSize int,
+	execFile bool,
+	result string,
+	comment string,
+) {
+	if s.dbPool == nil {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	_, err := s.dbPool.Exec(
+		ctx,
+		insertCheckerLogSQL,
+		time.Now().UTC(),
+		method,
+		senderID,
+		recipientID,
+		filename,
+		int64(fileSize),
+		execFile,
+		result,
+		comment,
+	)
+	if err != nil {
+		log.Printf("checker log write failed method=%s sender=%s recipient=%s err=%v", method, senderID, recipientID, err)
+	}
 }
 
 func tokenFromContextByHeader(ctx context.Context, headerKey string) (string, error) {
@@ -414,6 +489,31 @@ func main() {
 		log.Fatal("BETA_JWT_SECRET must differ from JWT_SECRET")
 	}
 
+	var dbPool *pgxpool.Pool
+	databaseURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
+	if databaseURL == "" {
+		log.Print("DATABASE_URL is empty, PostgreSQL logging is disabled")
+	} else {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		pool, err := pgxpool.New(ctx, databaseURL)
+		cancel()
+		if err != nil {
+			log.Printf("failed to init PostgreSQL pool, logging disabled: %v", err)
+		} else {
+			pingCtx, pingCancel := context.WithTimeout(context.Background(), 3*time.Second)
+			err = pool.Ping(pingCtx)
+			pingCancel()
+			if err != nil {
+				log.Printf("failed to ping PostgreSQL, logging disabled: %v", err)
+				pool.Close()
+			} else {
+				dbPool = pool
+				defer dbPool.Close()
+				log.Print("PostgreSQL logging enabled")
+			}
+		}
+	}
+
 	addr := os.Getenv("LISTEN_ADDR")
 	if addr == "" {
 		addr = defaultListenAddr
@@ -427,7 +527,10 @@ func main() {
 	grpcServer := grpc.NewServer(
 		grpc.UnaryInterceptor(authInterceptor(jwtSecret, betaJWTSecret)),
 	)
-	pb.RegisterCheckerServer(grpcServer, &server{jwtSecret: jwtSecret})
+	pb.RegisterCheckerServer(grpcServer, &server{
+		jwtSecret: jwtSecret,
+		dbPool:    dbPool,
+	})
 
 	log.Printf("checker server started on %s", addr)
 	log.Fatal(grpcServer.Serve(lis))
