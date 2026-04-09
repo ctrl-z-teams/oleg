@@ -5,10 +5,10 @@ import (
 	"net"
 	"os"
 
-	pb "checker/checker/proto"
 	"checker/internal/auth"
 	"checker/internal/database"
 	"checker/internal/handlers"
+	pb "checker/proto"
 
 	"google.golang.org/grpc"
 )

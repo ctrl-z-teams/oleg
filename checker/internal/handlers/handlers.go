@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	pb "checker/checker/proto"
 	"checker/internal/auth"
 	"checker/internal/database"
 	"checker/internal/jwt"
+	pb "checker/proto"
 )
 
 const (

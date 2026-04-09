@@ -1,7 +1,7 @@
 syntax = "proto3";
 
 package checker;
-option go_package = "oleg/checker/gen;checkerpb";
+option go_package = "checker/proto;proto";
 
 // Сервис подписи сообщений
 // Авторизация: JWT токен пользователя передаётся через gRPC metadata (ключ: "authorization")
