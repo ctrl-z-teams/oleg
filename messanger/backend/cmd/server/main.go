@@ -11,7 +11,6 @@ import (
 	"github.com/zevsus/messenger/internal/logger"
 	"github.com/zevsus/messenger/internal/middleware"
 	"github.com/zevsus/messenger/internal/services"
-	"github.com/zevsus/messenger/internal/storage"
 	"github.com/zevsus/messenger/internal/store"
 	pb "github.com/zevsus/messenger/proto"
 	"google.golang.org/grpc"
@@ -59,14 +58,6 @@ func main() {
 		cfg.JWT.CheckerJWTSecret,
 	)
 
-	// Initialize file storage
-	logger.Info("Initializing file storage at: %s", cfg.Storage.BasePath)
-	fileStorage, err := storage.NewFileStorage(cfg.Storage.BasePath)
-	if err != nil {
-		logger.Fatal("Failed to initialize file storage: %v", err)
-	}
-	logger.Info("File storage initialized successfully")
-
 	// Initialize services
 	logger.Debug("Initializing business services")
 	authService := services.NewAuthService(userStore, jwtManager)
@@ -98,5 +89,4 @@ func main() {
 		logger.Fatal("Failed to serve: %v", err)
 	}
 
-	_ = fileStorage // Will be used when implementing file upload
 }
